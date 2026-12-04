@@ -15,6 +15,13 @@ const localEngine = new FiberEngine({ currency: 'Fibt' });
 const localPaywall = new FiberPaywall(localEngine);
 
 async function detectRuntime() {
+  const host = globalThis.location?.hostname || '';
+  const isLocalHost = host === '127.0.0.1' || host === 'localhost' || host === '[::1]';
+  const forceApi = new URLSearchParams(globalThis.location?.search || '').get('api') === '1';
+  if (!isLocalHost && !forceApi) {
+    runtimeMode = 'browser-static';
+    return;
+  }
   try {
     const res = await fetch('./api/health', { cache: 'no-store' });
     if (res.ok) {
@@ -28,7 +35,7 @@ async function detectRuntime() {
       }
     }
   } catch {
-    // Fallback to static GitHub Pages runtime cleanly
+    // Fallback to static browser runtime cleanly
   }
   runtimeMode = 'browser-static';
 }
