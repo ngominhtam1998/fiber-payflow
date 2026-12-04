@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FiberStream Pay — HTTP-402 Pay-As-You-Go AI &amp; Research Gateway on Nervos Fiber Network</title>
+  <meta name="description" content="Per-token &amp; per-second micropayment gateway built on Nervos CKB Fiber Network using HTTP 402, USDI RGB++ channels, multi-hop HTLC routing, and BTC Lightning CCH swaps." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23080C11'/%3E%3Cpath d='M18 4L8 18h7l-1 10 10-14h-7l1-10z' fill='%2300D395'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M13 2L4 14h7l-1 8 10-12h-7l0-8z" fill="#00D395" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">
+            FiberStream Pay
+            <span class="brand-tag">Nervos Fiber · HTTP-402</span>
+          </h1>
+          <p class="brand-sub">Per-Prompt AI API &amp; Per-Second Research Metering — Sub-80ms USDI / CKB Channels</p>
+        </div>
+      </div>
+
+      <div class="telemetry-strip">
+        <button id="ckbTipPill" class="pill pill-live num" type="button" title="Click to refresh live Nervos CKB Pudge Testnet RPC">
+          <span class="dot" id="ckbDot"></span>
+          <span id="ckbTipText">Connecting CKB Pudge RPC...</span>
+        </button>
+
+        <div id="fiberModePill" class="pill pill-mode">
+          <span class="dot warn" id="modeDot"></span>
+          <span id="fiberModeText">Fiber Simulator · Live CKB L1</span>
+        </div>
+
+        <button id="openRpcModalBtn" class="btn btn-sm" type="button">Connect fnn RPC</button>
+        <button id="resetDemoBtn" class="btn btn-sm" type="button">Reset Channels</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Strip -->
+    <section class="kpi-grid" aria-label="Live FiberStream Metrics">
+      <div class="kpi-card">
+        <div class="kpi-label">
+          <span>USDI Channel Balance (RGB++ xUDT)</span>
+          <span class="badge badge-usdi">USDI</span>
+        </div>
+        <div id="kpiUsdi" class="kpi-value emerald num">75.0000 USDI</div>
+        <div id="kpiUsdiMeta" class="kpi-meta num">75.0000 / 75.0000 USDI outbound capacity</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">
+          <span>CKB Native Channel Balance</span>
+          <span class="badge badge-ckb">CKB</span>
+        </div>
+        <div id="kpiCkb" class="kpi-value num">500.0000 CKB</div>
+        <div id="kpiCkbMeta" class="kpi-meta num">500.0000 / 500.0000 CKB outbound capacity</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">
+          <span>Settled HTLC Micropayments</span>
+          <span class="mono" style="color:var(--emerald)">&lt; 80ms</span>
+        </div>
+        <div id="kpiPayments" class="kpi-value num">0 calls</div>
+        <div id="kpiLatencyMeta" class="kpi-meta num">Avg multi-hop finality: 42 ms · 0 preimages verified</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">
+          <span>Fee Saved vs Stripe ($0.30 floor)</span>
+          <span style="color:var(--amber)">99.9% cheaper</span>
+        </div>
+        <div id="kpiSaved" class="kpi-value amber num">$0.0000</div>
+        <div id="kpiSavedMeta" class="kpi-meta num">Fiber routing fee: $0.000000 vs Stripe $0.0000</div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Interactive Workbench -->
+    <section class="workbench">
+      <!-- LEFT: Consumer / Developer Product Console -->
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Pay-As-You-Go Product Workbench</h2>
+          <div class="tabs" role="tablist">
+            <button class="tab-btn active" data-product-tab="prompt" role="tab" aria-selected="true">Pay-Per-Prompt AI</button>
+            <button class="tab-btn" data-product-tab="stream" role="tab" aria-selected="false">Pay-Per-Second Feed</button>
+            <button class="tab-btn" data-product-tab="cch" role="tab" aria-selected="false">BTC-LN &lt;-&gt; Fiber CCH</button>
+          </div>
+        </div>
+
+        <div class="panel-body">
+          <!-- TAB 1: Pay-Per-Prompt AI API -->
+          <div id="pane-prompt" class="tab-pane active">
+            <div class="row-between">
+              <div>
+                <span class="field-label" style="margin-bottom:3px">Settlement Asset (Multi-Asset Fiber)</span>
+                <div class="segmented" role="group" aria-label="Asset selector">
+                  <button class="seg-btn active" data-asset="USDI" type="button">USDI · 0.0020 / call</button>
+                  <button class="seg-btn" data-asset="CKB" type="button">CKB · 0.5000 / call</button>
+                </div>
+              </div>
+              <div style="text-align:right">
+                <div class="field-label" style="margin-bottom:2px">Zero Subscriptions</div>
+                <div class="mono" style="font-size:11.5px;color:var(--emerald)">HTTP 402 -> fibt1... -> SHA-256</div>
+              </div>
+            </div>
+
+            <div>
+              <span class="field-label">Select Specialized AI Agent Workflow</span>
+              <div class="model-grid" id="modelGrid">
+                <button type="button" class="model-chip active" data-model="ckb-auditor">
+                  <span class="model-chip-name">CKB Cell Security Auditor</span>
+                  <span class="model-chip-tag">RISC-V · Lock/UDT Script Reserve</span>
+                </button>
+                <button type="button" class="model-chip" data-model="defi-alpha">
+                  <span class="model-chip-name">DeFi &amp; Liquidity Analyst</span>
+                  <span class="model-chip-tag">Unit Economics · Fiber vs Stripe</span>
+                </button>
+                <button type="button" class="model-chip" data-model="rgbpp-architect">
+                  <span class="model-chip-name">RGB++ &amp; Fiber Architect</span>
+                  <span class="model-chip-tag">BTC-LN CCH · Shared Payment Hash</span>
+                </button>
+                <button type="button" class="model-chip" data-model="polyglot-micro">
+                  <span class="model-chip-name">Instant Technical Translator</span>
+                  <span class="model-chip-tag">Global Pay-Per-Use Access</span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label class="field-label" for="promptInput">Prompt (metered per call — no credit card or API key required)</label>
+              <textarea id="promptInput">Audit a CKB xUDT channel shutdown lock script with 60-byte args for reserve edge cases</textarea>
+            </div>
+
+            <div class="row">
+              <button id="payPromptBtn" class="btn btn-primary" type="button">
+                Pay &amp; Stream Prompt (HTTP 402 -&gt; Fiber)
+              </button>
+              <button id="burstBtn" class="btn btn-amber" type="button">
+                Run 5x Burst Benchmark
+              </button>
+            </div>
+
+            <!-- Live HTTP-402 Handshake Stepper -->
+            <div class="stepper" aria-label="HTTP 402 Payment Protocol Status">
+              <div class="step-box" id="step402">
+                <strong>1. HTTP 402 Challenge</strong>
+                <span id="step402Desc">Await metered API call</span>
+              </div>
+              <div class="step-box" id="stepHtlc">
+                <strong>2. Multi-Hop Fiber HTLC</strong>
+                <span id="stepHtlcDesc">Dijkstra min-fee TLC route</span>
+              </div>
+              <div class="step-box" id="step200">
+                <strong>3. Preimage -&gt; HTTP 200</strong>
+                <span id="step200Desc">SHA-256 verified stream</span>
+              </div>
+            </div>
+
+            <div id="aiOutput" class="output-box">Ready. Click "Pay &amp; Stream Prompt" to trigger a live HTTP-402 challenge, generate a Bech32m fibt1... invoice, settle off-chain across Alice -&gt; Hub-Tokyo -&gt; Hub-SG -&gt; AI Gateway, verify the SHA-256 preimage, and stream the metered response.</div>
+
+            <div id="promptReceipt" class="receipt-bar num">
+              <span><strong>Last Settlement:</strong> None yet</span>
+            </div>
+          </div>
+
+          <!-- TAB 2: Pay-Per-Second Research Feed -->
+          <div id="pane-stream" class="tab-pane">
+            <div class="row-between">
+              <div>
+                <div style="font-weight:700;font-size:13.5px">Metered Research &amp; Alpha Stream</div>
+                <div style="font-size:12px;color:var(--text-muted)">
+                  Pay <strong style="color:var(--emerald)">0.0005 USDI/sec</strong> (or 0.12 CKB/sec) only while reading. Pause any second and keep every unspent fraction.
+                </div>
+              </div>
+              <div class="row">
+                <button id="toggleStreamBtn" class="btn btn-primary" type="button">Start Metered Stream</button>
+              </div>
+            </div>
+
+            <div class="stream-meter num">
+              <div>
+                <div class="stream-stat-label">Metered Duration</div>
+                <div id="streamSeconds" class="stream-stat-val">0 s</div>
+              </div>
+              <div>
+                <div class="stream-stat-label">Total Streamed Cost</div>
+                <div id="streamPaid" class="stream-stat-val">0.0000 USDI</div>
+              </div>
+              <div>
+                <div class="stream-stat-label">Stripe Fee Avoided</div>
+                <div id="streamSaved" class="stream-stat-val" style="color:var(--amber)">$0.00</div>
+              </div>
+            </div>
+
+            <div id="streamFeed" class="stream-feed">
+              <div class="stream-card">
+                <div class="stream-card-head">
+                  <span>STANDBY · FIBER-402 STREAM</span>
+                  <span>0.0005 USDI / tick</span>
+                </div>
+                <p class="stream-card-title">Zero-Subscription Pay-Per-Second Access</p>
+                <p class="stream-card-body">Click "Start Metered Stream" to watch automatic HTTP-402 -&gt; Fiber HTLC micro-settlements unlock live research chunks every 1.2s without ever typing a credit card.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: BTC Lightning <-> Fiber CCH -->
+          <div id="pane-cch" class="tab-pane">
+            <div style="font-size:12.5px;color:var(--text-muted)">
+              Fiber's <strong style="color:var(--text)">Cross-Chain Hub (CCH)</strong> uses an atomic shared <span class="mono">payment_hash</span> so a Bitcoin Lightning user can pay a CKB Fiber merchant (or vice versa) trustlessly via <span class="mono">receive_btc</span> / <span class="mono">send_btc</span> RPC.
+            </div>
+
+            <div class="row">
+              <div style="flex:1;min-width:180px">
+                <label class="field-label" for="cchAmountUsdi">Quote Amount (USDI -> BTC Sats)</label>
+                <input id="cchAmountUsdi" type="number" step="0.5" min="0.01" value="2.50" />
+              </div>
+              <div style="align-self:end">
+                <button id="runReceiveBtcBtn" class="btn btn-primary" type="button">Quote receive_btc (BTC-LN -&gt; Fiber)</button>
+              </div>
+            </div>
+
+            <div class="row">
+              <div style="flex:1;min-width:180px">
+                <label class="field-label" for="cchBtcInvoice">External BTC Lightning BOLT-11 Invoice (for send_btc)</label>
+                <input id="cchBtcInvoice" type="text" class="mono" value="lntb2500n1pj9fiberdemo0x88cchswapinvoice0001" />
+              </div>
+              <div style="align-self:end">
+                <button id="runSendBtcBtn" class="btn btn-amber" type="button">Quote send_btc (Fiber -&gt; BTC-LN)</button>
+              </div>
+            </div>
+
+            <pre id="cchOutput" class="code-pre">Click "Quote receive_btc" or "Quote send_btc" to inspect a live Fiber CCH atomic swap order with shared HTLC payment_hash, wrapped_btc_type_script, and satoshi fee breakdown.</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Multi-Hop Topology & Channel Lifecycle -->
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Live Multi-Hop Fiber Topology &amp; Channels</h2>
+          <span class="mono" style="font-size:11.5px;color:var(--emerald)" id="activeAssetTopoLabel">Viewing: USDI (RGB++ xUDT)</span>
+        </div>
+
+        <div class="panel-body">
+          <!-- Interactive SVG Network Topology -->
+          <div class="topology-wrap">
+            <svg id="topologySvg" class="topology-svg" viewBox="0 0 860 325" role="img" aria-label="Nervos Fiber Multi-Hop Payment Channel Graph"></svg>
+            <div class="route-caption num">
+              <span id="routeSummaryText">Optimal Dijkstra Route: Alice Wallet -&gt; Hub-Tokyo -&gt; Hub-SG -&gt; AI Gateway</span>
+              <span style="color:var(--emerald)">Green = Local Outbound · Amber = Remote</span>
+            </div>
+          </div>
+
+          <!-- Active User Channels & L1 Shutdown -->
+          <div>
+            <div class="row-between" style="margin-bottom:8px">
+              <span class="field-label" style="margin:0">Alice's Open Fiber Channels (Live Balance Conservation)</span>
+              <span class="mono" style="font-size:11px;color:var(--text-muted)">Local + Remote === Capacity</span>
+            </div>
+            <div id="channelList" class="channel-list"></div>
+          </div>
+
+          <!-- Latest L1 Settlement Receipt (appears on shutdown_channel) -->
+          <div id="settlementBox" class="settlement-box" style="display:none"></div>
+
+          <!-- Open New Channel Form -->
+          <form id="openChannelForm" class="channel-form">
+            <div>
+              <label class="field-label" for="newChAsset">Asset</label>
+              <select id="newChAsset">
+                <option value="USDI">USDI (xUDT)</option>
+                <option value="CKB">CKB (Native)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="newChPeer">Peer Node</label>
+              <select id="newChPeer">
+                <option value="tokyo">Hub-Tokyo (LSP)</option>
+                <option value="frankfurt">Hub-Frankfurt (Alt)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="newChAmount">Fund Amount</label>
+              <input id="newChAmount" type="number" min="1" step="1" value="50" />
+            </div>
+            <button class="btn btn-primary" type="submit">open_channel</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Developer & Hackathon Judge Inspector -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Protocol Inspector &amp; Hackathon Judge Brief</h2>
+        <div class="tabs" role="tablist">
+          <button class="tab-btn active" data-bottom-tab="invoice" role="tab">Invoice Inspector (fibt1...)</button>
+          <button class="tab-btn" data-bottom-tab="rpc" role="tab">Fiber JSON-RPC Audit Log</button>
+          <button class="tab-btn" data-bottom-tab="gtm" role="tab">Product, Unit Economics &amp; Honesty Matrix</button>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <!-- Bottom Tab A: Invoice Inspector -->
+        <div id="bottom-invoice" class="tab-pane active">
+          <div class="row">
+            <div style="flex:1;min-width:260px">
+              <label class="field-label" for="invoiceInput">Bech32m Fiber Testnet Invoice (fibt1...)</label>
+              <input id="invoiceInput" type="text" class="mono" placeholder="Run a prompt or click Generate Sample Invoice to inspect a real Bech32m fibt1... invoice" />
+            </div>
+            <div class="row" style="align-self:end">
+              <button id="decodeInvoiceBtn" class="btn btn-primary" type="button">parse_invoice</button>
+              <button id="genSampleInvoiceBtn" class="btn" type="button">new_invoice (Sample)</button>
+            </div>
+          </div>
+          <pre id="invoiceDecodedOut" class="code-pre">Awaiting fibt1... invoice. Every Pay-Per-Prompt and Pay-Per-Second call generates a genuine BIP-350 Bech32m checksummed Fiber invoice with TLV-encoded payment_hash, UDT type script, expiry, and payee pubkey.</pre>
+        </div>
+
+        <!-- Bottom Tab B: JSON-RPC Audit Log -->
+        <div id="bottom-rpc" class="tab-pane">
+          <div class="row-between">
+            <span style="font-size:12px;color:var(--text-muted)">Live feed of authentic <span class="mono">nervosnetwork/fiber</span> JSON-RPC 2.0 calls executed in this session.</span>
+            <button id="refreshRpcBtn" class="btn btn-sm" type="button">Refresh Log</button>
+          </div>
+          <div id="rpcLogList" class="rpc-list"></div>
+        </div>
+
+        <!-- Bottom Tab C: Product, GTM & Honesty Matrix -->
+        <div id="bottom-gtm" class="tab-pane">
+          <div class="gtm-grid">
+            <div class="gtm-card">
+              <h4>1. Real-World Problem &amp; Target Audience</h4>
+              <p><strong>Audience:</strong> Indie AI API builders, crypto research publishers, and global developers/users across SEA, LATAM, and Africa priced out of $20/month SaaS subscriptions.</p>
+              <p><strong>Pain Point:</strong> Card rails charge $0.30 + 2.9% per transaction, making $0.002 AI prompt billing or $0.0005/sec metered access economically impossible. Users bounce at credit-card paywalls; AI agents cannot hold credit cards at all.</p>
+              <p><strong>Why Nervos Fiber:</strong> Sub-80ms off-chain multi-hop HTLC finality, native RGB++/xUDT stablecoin channels (USDI), and trustless BTC Lightning CCH onboarding.</p>
+            </div>
+
+            <div class="gtm-card">
+              <h4>2. Unit Economics: $0.002 Metered AI Call</h4>
+              <table class="econ-table num">
+                <thead>
+                  <tr><th>Rail</th><th>Fee / Call</th><th>Finality</th><th>Viable?</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Stripe Card</td><td>$0.3001 (15,003%)</td><td>2–7 days</td><td style="color:var(--danger)">No</td></tr>
+                  <tr><td>CKB L1 Direct</td><td>~$0.00001 + cell state</td><td>~10 sec</td><td style="color:var(--amber)">Slow/Bloat</td></tr>
+                  <tr><td><strong>Fiber USDI</strong></td><td style="color:var(--emerald)"><strong>~$0.000002 (0.1%)</strong></td><td style="color:var(--emerald)"><strong>~42 ms</strong></td><td style="color:var(--emerald)"><strong>Yes</strong></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="gtm-card">
+              <h4>3. Live vs. Simulated Transparency Matrix</h4>
+              <ul>
+                <li><strong>LIVE On-Chain (Real):</strong> Nervos CKB Pudge Testnet JSON-RPC (<span class="mono">https://testnet.ckb.dev/</span> — real tip block, epoch bitfield decoding, difficulty, fee stats).</li>
+                <li><strong>LIVE Protocol Engine (Real):</strong> Genuine BIP-350 Bech32m <span class="mono">fibt1...</span> invoice codec, SHA-256 preimage verification, HTTP-402 middleware (<span class="mono">server.mjs</span>), Dijkstra min-fee TLC router, and strict channel conservation.</li>
+                <li><strong>Simulated by Default (Optional Live fnn):</strong> Multi-hop channel liquidity &amp; BTC-LN CCH quotes run locally in deterministic simulator mode so judges can test zero-setup; plug in any local <span class="mono">fnn</span> URL via "Connect fnn RPC" to switch live.</li>
+              </ul>
+            </div>
+
+            <div class="gtm-card">
+              <h4>4. Go-To-Market &amp; Post-Hackathon Roadmap</h4>
+              <ul>
+                <li><strong>Phase 1 (Launch):</strong> Drop-in <span class="mono">fiber-402</span> Express/Node middleware npm package for indie LLM &amp; MCP tool developers.</li>
+                <li><strong>Phase 2 (Onboarding):</strong> One-click JoyID Passkey wallet + hosted Fiber LSP inbound liquidity so users fund once with USDI or BTC Lightning via CCH.</li>
+                <li><strong>Phase 3 (Mainnet):</strong> <span class="mono">Fibb</span> Mirana mainnet rollout targeting AI agent marketplaces &amp; pay-per-article crypto media networks.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Built for <strong>Show Me the Use Case: Nervos Fiber Network Product Hackathon</strong> · MIT Open Source</span>
+    <span>
+      <a href="https://github.com/ngominhtam1998/fiber-payflow" target="_blank" rel="noopener">GitHub Repo</a> ·
+      <a href="https://testnet.ckb.dev/" target="_blank" rel="noopener">CKB Pudge RPC</a> ·
+      <a href="https://www.fiber.world/docs" target="_blank" rel="noopener">Fiber Docs</a>
+    </span>
+  </footer>
+
+  <!-- Connect Live Fiber Node RPC Modal -->
+  <div id="rpcModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rpcModalTitle">
+    <div class="modal">
+      <div class="panel-header">
+        <h3 id="rpcModalTitle" class="panel-title">Connect Live Nervos Fiber Node (fnn)</h3>
+        <button id="closeRpcModalBtn" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <div class="panel-body">
+        <p style="margin:0;font-size:12.5px;color:var(--text-muted)">
+          Because there is no shared public Fiber LSP during the hackathon, FiberStream Pay runs a deterministic local Fiber engine by default while querying <strong>LIVE CKB Pudge Testnet</strong>. If you are running a local <span class="mono">fnn</span> daemon, enter its JSON-RPC URL below to forward calls live:
+        </p>
+        <div>
+          <label class="field-label" for="fnnRpcInput">Fiber Node JSON-RPC URL (leave blank for Simulator Mode)</label>
+          <input id="fnnRpcInput" type="text" class="mono" placeholder="http://127.0.0.1:8227" />
+        </div>
+        <div class="row-between">
+          <button id="useSimBtn" class="btn" type="button">Use Deterministic Simulator</button>
+          <button id="saveRpcBtn" class="btn btn-primary" type="button">Save &amp; Test node_info</button>
+        </div>
+        <pre id="rpcModalStatus" class="code-pre" style="max-height:130px">Current Mode: Deterministic Fiber Simulator (zero setup) + Live CKB Pudge Testnet L1.</pre>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+{
+  "name": "fiber-payflow",
+  "version": "1.0.0",
+  "description": "FiberStream Pay — Per-Token & Per-Second HTTP-402 Pay-As-You-Go AI & Research Micropayment Gateway on Nervos CKB Fiber Network",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node tests/run_tests.mjs",
+    "sync:docs": "node scripts/sync_docs.mjs"
+  },
+  "keywords": [
+    "nervos",
+    "ckb",
+    "fiber-network",
+    "micropayments",
+    "http-402",
+    "lightning",
+    "rgbpp",
+    "udt",
+    "ai-payments"
+  ],
+  "author": "ngominhtam1998 <ngominhtam1998@gmail.com>",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
