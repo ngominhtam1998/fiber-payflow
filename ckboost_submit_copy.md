@@ -1,112 +1,88 @@
-# CKBoost Submission Package — FiberStream Pay
+# CKBoost Quest 3 Final Submission Package — FiberStream Pay (`v1.1.0`)
 
-- **Hackathon:** Show Me the Use Case: Fiber Network Product Hackathon (Nervos Community Catalyst)
-- **Official Announcement:** https://talk.nervos.org/t/show-me-the-use-case-fiber-network-product-hackathon-announcement/11371
+- **Hackathon:** Show Me the Use Case: Fiber Network Product Hackathon (Nervos Community Catalyst · $20,000 USD-Pegged)
 - **CKBoost Campaign URL:** https://ckboost.netlify.app/campaign/0x279c0e333974713deec12ddb210bb787ae07ae54b884cbc141d26fe9f03ca450
 - **Submission Deadline:** Friday, 18 December 2026, 23:59 UTC
-- **Prize Pool:** $20,000 USD-Pegged (1st $6,500 | 2nd $4,000 | 3rd $3,000 | 4th $2,000 | 5th $1,000 | 5× $500 Commendations | $1,000 Best Team) + up to $20 AI Tooling Allowance
-- **Support Telegram:** https://t.me/+FpFa74ubID4xNzg0
-- **Testnet Faucet (for CKBoost quests):** https://faucet.nervos.org/
-
----
-
-## 1. Project Summary
-
-**Project Name:** `FiberStream Pay`  
-**Tagline:** *Per-Prompt AI API & Per-Second Research Metering powered by Nervos Fiber Network (`HTTP 402` + `USDI` RGB++ Channels + BTC Lightning `CCH`).*
-
-**Summary (Ready to Paste):**  
-FiberStream Pay is a pay-as-you-go micropayment gateway and consumer workbench built on Nervos CKB Fiber Network that replaces rigid $20/month SaaS subscriptions with sub-cent, sub-80ms off-chain payments. Using the HTTP `402 Payment Required` protocol paired with Fiber Network multi-asset channels (`USDI` RGB++/xUDT stablecoin and native `CKB`), end users and AI agents pay **$0.002 per AI prompt** or **$0.0005 per second** for metered deep research without creating accounts, entering credit cards, or suffering Stripe's $0.30 minimum fee floor. Every payment routes across a multi-hop Fiber channel graph via minimum-fee Dijkstra TLC routing, settles via a cryptographic SHA-256 preimage proof, supports Bitcoin Lightning cross-chain interoperability via Fiber Cross-Chain Hub (`receive_btc` / `send_btc`), and settles final net balances back to Nervos CKB Layer 1 via cooperative `shutdown_channel`.
-
----
-
-## 2. Target Audience, Market Research, PMF & User Acquisition Strategy
-
-### Target Audience (Two-Sided Wedge)
-1. **Primary Supply (Merchants / Builders):** Independent AI wrapper developers, MCP (Model Context Protocol) tool creators, niche crypto/financial research newsletters, and API microservices that lose 85–95% of visitors at $20/mo Stripe subscription walls.
-2. **Primary Demand (End Users & Agents):**
-   - Global developers, students, and analysts in Southeast Asia, LATAM, and Africa who want occasional access to specialized AI tools & research (`$0.05–$0.50/day`) without credit card barriers or subscription fatigue.
-   - Autonomous AI agents paying machine-to-machine for metered data & inference via `HTTP 402`.
-
-### Market Research & Unit Economics Proof
-- Traditional card processors (Stripe) charge **$0.30 + 2.9%**, creating a **15,003% fee overhead** on a `$0.002` API prompt — making true micropayments mathematically impossible on Web2 rails.
-- Direct Layer 1 blockchain transactions introduce multi-second latency and state bloat per call.
-- **Nervos Fiber Network** uniquely combines: (a) **~42ms multi-hop off-chain settlement**, (b) **native stablecoin channels (`USDI` / RGB++ xUDT)** eliminating price volatility for consumers, and (c) **BTC Lightning CCH bridging** so existing Bitcoin Lightning wallets can fund/pay Fiber merchants immediately.
-
-### User Acquisition & Onboarding Strategy
-1. **Developer Wedge (Zero-Friction Middleware):** Ship `fiber-402` as a 5-line drop-in HTTP-402 middleware for Node.js/Express and MCP servers — indie builders monetize any endpoint in 2 minutes with zero merchant KYC.
-2. **Consumer Wedge (Zero-Seed Onboarding):** Integrate JoyID Passkey CKB wallets + hosted Fiber LSP inbound liquidity so end users top up once with `USDI` (or pay directly from existing BTC Lightning wallets via Fiber CCH) and spend across any FiberStream-enabled AI tool or newsletter.
-3. **Ecosystem Distribution:** Launch initial pilot partnerships with Nervos CKB developer tools, Vietnamese/SEA AI builder communities, and crypto alpha newsletters willing to offer "Pay $0.01 to unlock this report" alongside their monthly tiers.
-
----
-
-## 3. Team Name & Members
-
-- **Team Name:** `FiberStream Solo Builder`
-- **Member:** Ngo Minh Tam (`ngominhtam1998` · Full-Stack Protocol & Product Engineer)
-
----
-
-## 4. Hosted Product Interface & Source Code Links
-
-- **Live Hosted Product Interface (GitHub Pages):** https://ngominhtam1998.github.io/fiber-payflow/
+- **Team:** `FiberStream Solo Builder` — Ngo Minh Tam (`ngominhtam1998` / `@tamngo225`)
+- **Live Hosted Product Interface:** https://ngominhtam1998.github.io/fiber-payflow/
 - **Public GitHub Repository (MIT):** https://github.com/ngominhtam1998/fiber-payflow
-- **Release Tag:** https://github.com/ngominhtam1998/fiber-payflow/releases/tag/v1.0.0
+- **Live Public Demo Video (1080p 30fps, 1:44):** https://youtu.be/8KtepMVBdss
+- **GitHub Release (`v1.1.0` + Backup MP4):** https://github.com/ngominhtam1998/fiber-payflow/releases/tag/v1.1.0
 
 ---
 
-## 5. Technical Breakdown & Transparency Matrix (Live vs. Simulated)
+## QUEST 3 — SUBTASK 1: Project Pitch (2–3 Sentences, Copy-Paste Ready)
 
-### How FiberStream Pay Uses Nervos CKB & Fiber Network
-1. **Live Nervos CKB Pudge Testnet Telemetry (`src/ckb-rpc.mjs`):** Connects directly to `https://testnet.ckb.dev/` via JSON-RPC (`get_tip_header`, `get_tip_block_number`, `get_blockchain_info`, `get_fee_rate_statistics`) and decodes CKB's 64-bit packed epoch bitfield in real time — directly from both `server.mjs` and the browser via CORS.
-2. **Authentic BIP-350 Bech32m `fibt1...` Invoice Codec (`src/invoice.mjs`):** Encodes and decodes checksummed Fiber Testnet (`fibt1...`), Mainnet (`fibb1...`), and Devnet (`fibd1...`) TLV invoices including amount, `payment_hash`, expiry, payee pubkey, and `udt_type_script`.
-3. **Backward-Fee Multi-Hop Dijkstra TLC Router (`src/router.mjs`):** Computes optimal minimum-fee routes across `Alice Wallet -> Hub-Tokyo (LSP) -> Hub-SG (Router) -> AI Gateway` with automatic failover to `Hub-Frankfurt (Alt)` when primary liquidity drops, accumulating per-hop forwarding fees (`base_fee + ceil(amount * ppm / 1e6)`) and monotonic onion TLC expiry deltas.
-4. **Dual-Mode Fiber JSON-RPC Client & State Machine (`src/fiber-engine.mjs`):** Implements exact `nervosnetwork/fiber` (`fnn`) JSON-RPC 2.0 schemas: `node_info`, `open_channel`, `list_channels`, `shutdown_channel`, `new_invoice`, `parse_invoice`, `get_invoice`, `send_payment`, `get_payment`, `graph_nodes`, `graph_channels`, `receive_btc`, `send_btc`, and `get_cch_order`. Enforces strict channel balance conservation (`local_balance + remote_balance === funding_amount`) on every hop.
-5. **Real HTTP-402 Paywall Server (`src/paywall.mjs` + `server.mjs`):** Serves real `HTTP 402 Payment Required` challenges with `WWW-Authenticate: Fiber ...` headers, verifies cryptographic `SHA-256(preimage) === payment_hash` proofs inside `Authorization: Fiber <hash>:<preimage>`, blocks forged preimages (`402`) and replay attacks (`409 Conflict`), and streams metered AI & research outputs upon settlement.
-
-### Explicit What Is Working Live vs. Simulated (Required by Hackathon Rules)
-- **Fully Working & Live:**
-  - Live Nervos CKB Pudge Testnet L1 JSON-RPC telemetry (`https://testnet.ckb.dev/`)
-  - Real BIP-350 Bech32m `fibt1...` invoice encoding/decoding and tamper detection
-  - Real `SHA-256` preimage cryptographic verification & replay-attack protection
-  - Real wire-level `HTTP 402 -> HTTP 200` Node.js gateway server (`server.mjs`)
-  - Real backward-fee Dijkstra multi-hop TLC pathfinding & balance conservation engine
-  - 18/18 passing automated verification tests (`npm test`)
-- **Simulated by Default (With Live `fnn` RPC Passthrough Option):**
-  - Because no shared public Fiber LSP service is provided during the hackathon, the hosted GitHub Pages demo runs our deterministic in-memory Fiber Channel & BTC-LN CCH simulator by default so judges can experience instant multi-hop micropayments with zero local node setup.
-  - Judges running a local `nervosnetwork/fiber` (`fnn`) node can click **"Connect fnn RPC"** in the top bar (or launch `FIBER_RPC_URL=http://127.0.0.1:8227 npm start`) to forward all Fiber JSON-RPC calls live to their node.
-  - AI inference responses in the demo workbench are deterministic domain templates so judges never hit external LLM API key walls.
+FiberStream Pay is an HTTP-402 pay-as-you-go AI API and metered research gateway built on Nervos CKB Fiber Network (`v0.11.0-rc2` compatible) that replaces rigid $20/month SaaS subscriptions with sub-cent, sub-80ms off-chain micropayments across `USDI`, `SUSD` (Sapa USD), `cWBTC`, and native `CKB` channels. It is built for independent AI tool/MCP developers, crypto research publishers, and global users or autonomous agents who bounce at Stripe's $0.30 card-fee floor and credit-card paywalls. Users fund one Fiber channel (or bridge seamlessly from Bitcoin Lightning via Fiber Cross-Chain Hub), pay **$0.002 per AI prompt** or **$0.0005 per second** via cryptographic `SHA-256` preimage proof with zero accounts or API keys, and settle unspent balances cooperatively back to Nervos CKB Layer 1.
 
 ---
 
-## 6. Future Roadmap & Go-To-Market Strategy
+## QUEST 3 — SUBTASK 2: Demo Video (Copy-Paste Ready)
 
-- **Month 1 (Post-Hackathon):** Publish `@fiberstream/402-middleware` + live testnet Fiber LSP deployment with automated channel splicing and real LLM provider streaming proxy (OpenRouter / local Ollama).
-- **Month 2–3:** Integrate JoyID passkey wallet onboarding, one-click USDI RGB++ channel top-up, and live BTC Lightning <-> Fiber CCH atomic swap settlement with real `fnn` testnet/mainnet nodes.
-- **Month 4–6:** Launch creator & MCP-agent directory (`Fibb` Mirana mainnet), targeting 50+ indie AI tools and crypto research publishers switching from high-friction monthly subscriptions to per-call / per-second Fiber metering.
+**Live Public Demo Video (Continuous Real-Browser 1080p Recording, 1m44s):**  
+https://youtu.be/8KtepMVBdss  
+*(Backup Direct Release MP4: https://github.com/ngominhtam1998/fiber-payflow/releases/download/v1.1.0/fiberstream_pay_quest3_demo.mp4)*
 
----
+**Complete End-to-End User Journey Shown in the Video:**
+- **0:00–0:18** — Live Nervos CKB Pudge Testnet L1 block/epoch telemetry (`https://testnet.ckb.dev/`) + explicit top-bar `LIVE vs SIMULATED` status pill.
+- **0:18–0:35** — Real wire-level `HTTP 402 Payment Required` challenge -> BIP-350 Bech32m `fibt1...` invoice -> 42ms 3-hop Fiber HTLC settlement (`Alice -> Hub-Tokyo -> Hub-SG -> AI Gateway`) -> `SHA-256` preimage verification -> `HTTP 200 OK` streamed AI audit + 5x burst benchmark vs Stripe's $0.30 fee floor.
+- **0:35–0:48** — Dec 9 Fiber Dev Log multi-asset rails: switching live to **`SUSD`** (Sapa USD testnet stablecoin, `susd.truthixify.dev`) and **`cWBTC`** (20 sats/prompt) with live channel graph updates and strict per-rail liquidity isolation.
+- **0:48–0:59** — **Pay-Per-Second Metered Research Feed** (`0.0005 / sec` automatic HTTP-402 ticks) + instant Pause keeping 100% of unspent channel funds.
+- **0:59–1:11** — **BTC-LN <-> Fiber Cross-Chain Hub (`CCH`)** `receive_btc` atomic swap quote sharing the identical `payment_hash`, plus the live **Bech32m Invoice Inspector** and **Fiber JSON-RPC Audit Log**.
+- **1:11–1:30** — Cooperative **`shutdown_channel`** compressing all off-chain payments into 2 CKB L1 cells (`Conservation: VERIFIED ✓`) + full **Live vs. Simulated Transparency Matrix**.
+- **1:30–1:44** — **`Connect Fiber v0.11.0-rc2 (fnn) & Hosted LSP`** modal with presets (`@peersyst/fiber-lsp-sdk` / `joii2020/fiber-lsp-sdk-ts` interoperability) and live **`Test JSON-RPC Probe`**.
 
-## 7. Video Demonstration Script (90-Second Walkthrough Guide)
-
-1. **0:00–0:15 (Problem & Live Chain Proof):** Open `https://ngominhtam1998.github.io/fiber-payflow/` (or `http://127.0.0.1:4750/`), point to the live green `CKB Pudge #23,273,xxx` telemetry badge pulling live blocks from `https://testnet.ckb.dev/`. Explain why Stripe's $0.30 fee kills $0.002 AI micropayments.
-2. **0:15–0:40 (Pay-Per-Prompt AI + 5x Burst):** Click **"Pay & Stream Prompt (HTTP 402 -> Fiber)"**, highlight the 3-step handshake (`HTTP 402 fibt1...` -> `42ms Multi-Hop HTLC` -> `SHA-256 Preimage -> HTTP 200`), then click **"Run 5x Burst Benchmark"** and show the live emerald HTLC pulse crossing `Alice -> Hub-Tokyo -> Hub-SG -> AI Gateway` while Stripe fee savings jump!
-3. **0:40–0:58 (Pay-Per-Second Research Stream):** Switch to **Pay-Per-Second Feed**, click **Start Metered Stream**, let 3 seconds tick at `0.0005 USDI/s`, then click **Pause** — showing zero wasted subscription dollars.
-4. **0:58–1:15 (BTC-LN CCH + Invoice & RPC Inspector):** Switch to **BTC-LN <-> Fiber CCH**, click **Quote receive_btc**, show shared `payment_hash` and `wrapped_btc_type_script`, and glance at the **Invoice Inspector (`fibt1...`)** + **Fiber JSON-RPC Audit Log**.
-5. **1:15–1:30 (Cooperative Close to CKB L1 + Connect `fnn`):** Click **`shutdown_channel`**, show the **CKB L1 Cooperative Settlement Receipt** compressing all off-chain payments into 2 L1 cells with `Conservation: VERIFIED ✓`, and briefly open **"Connect fnn RPC"** showing live local Fiber node passthrough readiness!
-
----
-
-## 8. AI Tooling Allowance Note
-
-AI coding and research assistants were used during architecture planning, protocol spec verification against `nervosnetwork/fiber`, and automated test verification, with all code reviewed, tested (18/18 passing), and visually QA'd in headless Chrome. (Eligible to claim up to $20 AI tooling allowance if submitting invoice/receipt on CKBoost.)
+**Explicit Disclosure of Live vs. Mocked/Simulated Steps:**
+- **LIVE / Real:** Nervos CKB Pudge Testnet JSON-RPC (`https://testnet.ckb.dev/`, live tip block/epoch/fee stats), real wire-level `HTTP 402 -> HTTP 200` middleware (`server.mjs`), genuine BIP-350 Bech32m `fibt1...`/`fibb1...` multi-asset TLV invoice codec, real `SHA-256(preimage) === payment_hash` verification + `HTTP 409` replay protection, backward-fee Dijkstra TLC multi-hop router, strict channel conservation checks, and live JSON-RPC `node_info` endpoint probe (`POST /api/probe`).
+- **Simulated / Mocked by Default (With Optional Live `fnn v0.11.0-rc2` & Hosted LSP Passthrough):** Because no shared public Fiber LSP is hosted during the hackathon, multi-hop channel balances and BTC-LN CCH swap quotes execute in our deterministic local Fiber JSON-RPC engine by default so judges can test zero-setup. Judges running a local `fnn v0.11.0-rc2` node or Hosted LSP can plug their endpoint URL into **"Connect fnn / LSP"** (or run `FIBER_RPC_URL=http://127.0.0.1:8227 FIBER_HOSTED_LSP_URL=http://127.0.0.1:8228 npm start`) to switch live. AI prompt responses in the demo workbench are deterministic domain templates so judges never hit third-party LLM API key walls.
 
 ---
 
-## 9. Exact CKBoost Submission Checklist (Action Required by Manager/User)
+## QUEST 3 — SUBTASK 3: Hosted Demo, Testing Instructions & Source Code (Copy-Paste Ready)
 
-1. Open CKBoost campaign page: `https://ckboost.netlify.app/campaign/0x279c0e333974713deec12ddb210bb787ae07ae54b884cbc141d26fe9f03ca450`
-2. Connect CKB wallet (JoyID / MetaMask+CCC) and claim Pudge Testnet CKB from `https://faucet.nervos.org/` if required for CKBoost registration quests.
-3. Complete Hackathon Registration quest on CKBoost.
-4. Record & attach a 90-second video walkthrough (following Section 7 above) showing the live interface (`https://ngominhtam1998.github.io/fiber-payflow/` and/or local `npm start` on `:4750`).
-5. Paste Sections 1–6 above into the CKBoost Final Submission form before **Friday 18 December 2026 23:59 UTC**.
+- **Hosted Interactive Product Interface (Zero Setup):** https://ngominhtam1998.github.io/fiber-payflow/
+- **Public GitHub Repository (MIT, Zero External Dependencies, 22/22 Tests):** https://github.com/ngominhtam1998/fiber-payflow
+
+### Step-by-Step Testing Instructions (Zero-Setup Browser Walkthrough — ~2 Minutes)
+1. **Verify Live Nervos CKB Pudge L1 Telemetry:** Open https://ngominhtam1998.github.io/fiber-payflow/ and click the green `CKB Pudge #23,xxx,xxx · Epoch ... · Live` pill in the top bar to fetch a fresh live block header directly from `https://testnet.ckb.dev/`.
+2. **Test Pay-Per-Prompt AI (`HTTP 402 -> Fiber HTLC -> HTTP 200`):** Click **`Pay & Stream Prompt (HTTP 402 -> Fiber)`**, watch the 3-step handshake and emerald HTLC pulse traverse `Alice -> Hub-Tokyo -> Hub-SG -> AI Gateway` in `42 ms`, then click **`Run 5x Burst Benchmark`** to compare Fiber routing fees against Stripe's `$0.30` minimum fee.
+3. **Test Dec 9 Fiber Testnet Rails (`SUSD` & `cWBTC`):** Click **`SUSD · 0.0020`** (Sapa USD testnet rail, `susd.truthixify.dev`) and settle a prompt; then click **`cWBTC · 20 sats`** and settle a prompt. Verify each rail updates its own multi-hop topology without mutating other rails.
+4. **Test Pay-Per-Second Research Feed:** Switch to the **`Pay-Per-Second Feed`** tab, click **`Start Metered Stream`**, observe automatic per-second HTTP-402 micro-settlements unlocking live research cards, then click **`Pause & Keep Unspent Balance`**.
+5. **Test BTC-LN <-> Fiber CCH + Protocol Inspector:** Open **`BTC-LN <-> Fiber CCH`** and click **`Quote receive_btc`** to inspect the shared `payment_hash` and `wrapped_btc_type_script`; below, inspect the decoded BIP-350 Bech32m `fibt1...` payload in **Invoice Inspector** and live JSON-RPC calls in **Fiber JSON-RPC Audit Log**.
+6. **Test Cooperative L1 Shutdown & Transparency Matrix:** Click **`shutdown_channel`** on `Alice -> Hub-Tokyo (LSP)` to view the green **CKB L1 Cooperative Settlement Receipt** (`Conservation: VERIFIED ✓`), then click the **`LIVE: Pudge L1 ... · SIM: Channel Graph`** pill in the header to jump directly to the **Live vs. Simulated Transparency Matrix**.
+7. **Test `Fiber v0.11.0-rc2` & Hosted LSP Connection:** Click **`Connect fnn / LSP`** in the header, select **`v0.11.0-rc2 Hosted LSP (:8228)`** (or enter your own local `fnn v0.11.0-rc2` / Hosted LSP URL), and click **`Test JSON-RPC Probe`** to execute a live `node_info` check.
+
+### Optional Local Wire-Level HTTP-402 & Automated Test Verification (Node.js 20+, Zero `npm install`)
+```bash
+git clone https://github.com/ngominhtam1998/fiber-payflow.git
+cd fiber-payflow
+npm test                                    # Runs all 22 automated tests (live Pudge RPC, Bech32m, SUSD/cWBTC, LSP probe, wire HTTP-402)
+npm start                                   # Launches real wire HTTP-402 gateway at http://127.0.0.1:4750
+# Optional live local fnn v0.11.0-rc2 + Hosted LSP passthrough:
+FIBER_RPC_URL=http://127.0.0.1:8227 FIBER_HOSTED_LSP_URL=http://127.0.0.1:8228 npm start
+```
+
+---
+
+## QUEST 3 — SUBTASK 4: What Works Now, Changes Since Quest 2 & What Comes Next (Copy-Paste Ready)
+
+### What Works Now (`v1.1.0`, 22/22 Automated Tests Passing)
+- **Live Nervos CKB Pudge L1 Telemetry (`src/ckb-rpc.mjs`):** Real JSON-RPC calls to `https://testnet.ckb.dev/` (`get_tip_header`, `get_tip_block_number`, `get_blockchain_info`, `get_fee_rate_statistics`) with automatic transient-timeout retry and RFC-0027 64-bit packed epoch decoding.
+- **Wire-Level HTTP-402 ("Fiber-402/1.1") Gateway (`server.mjs` + `src/paywall.mjs`):** Genuine `HTTP 402 Payment Required` + `WWW-Authenticate: Fiber ...` responses, `SHA-256(preimage) === payment_hash` cryptographic proof enforcement, forged-preimage rejection (`402`), and spent-hash replay protection (`409 Conflict`).
+- **Authentic Multi-Asset BIP-350 Bech32m Invoice Codec (`src/invoice.mjs`):** Encodes, decodes, and checksum-validates `fibt1...` / `fibb1...` / `fibd1...` TLV invoices across **`USDI`**, **`SUSD`**, **`cWBTC`**, and native **`CKB`**.
+- **Backward-Fee Multi-Hop Dijkstra TLC Router & Conservation Engine (`src/router.mjs`, `src/fiber-engine.mjs`):** Exact backward fee compounding (`base_fee + ceil(amount * ppm / 1e6)`), monotonic onion TLC expiry deltas, automatic failover to `Hub-Frankfurt`, cooperative `shutdown_channel` compression receipts, and hard `local + remote === capacity` invariant enforcement.
+- **Dual-Mode `fnn v0.11.0-rc2` & Hosted LSP Connector:** Live `POST /api/probe` JSON-RPC endpoint tester, presets for local `fnn v0.11.0-rc2` (`:8227`) and Hosted LSP (`:8228`), and exact `nervosnetwork/fiber` JSON-RPC 2.0 passthrough.
+
+### Significant Upgrades Since Quest 2 (`v1.0.0` -> `v1.1.0`, Aligned with Dec 9 Fiber Dev Log `#1843`)
+1. **Added `SUSD` (Sapa USD, `susd.truthixify.dev`) & `cWBTC` Testnet Rails:** Following the Dec 9 Fiber Dev Log replacing RUSD in testnet tutorials with `cWBTC` and introducing community developer `truthixify`'s `SUSD` faucet (500 SUSD + 500 SUSD inbound liquidity channel), we added full multi-asset invoice TLV resolution, isolated multi-hop channel graphs, pricing, and HTTP-402 settlement for `SUSD` and `cWBTC`.
+2. **Added `Fiber v0.11.0-rc2` Hosted LSP Readiness & Live JSON-RPC Probe:** Upgraded the `Connect fnn / LSP` modal with `v0.11.0-rc2` Hosted LSP presets, `POST /api/probe` non-destructive `node_info` probing, and interoperability alignment with `@peersyst/fiber-lsp-sdk` and `joii2020/fiber-lsp-sdk-ts`.
+3. **Radical Transparency UX (`LIVE vs SIMULATED` Pill & Retry Hardening):** Added a clickable header pill explicitly distinguishing live Pudge L1 RPC + wire HTTP-402/SHA-256 from the default simulated channel graph, hardened `ckbJsonRpc` with automatic retry after QA caught a transient Pudge RPC hiccup, expanded automated verification from 18 -> **22/22 passing tests**, and replaced slides with a 100% continuous live 1080p browser recording.
+
+### Mocked / Incomplete Features (Clearly Identified)
+- Multi-hop channel liquidity balances and BTC Lightning CCH swap quotes run in our deterministic simulator by default on the public GitHub Pages site (because no shared public Fiber LSP is hosted during the hackathon; live forwarding activates immediately when connected to a local `fnn v0.11.0-rc2` node).
+- AI inference outputs in the public workbench use deterministic domain templates so judges can test without third-party LLM API keys.
+
+### What Comes Next (Roadmap & Validation Plan)
+1. **Month 1 (Developer SDK & Live Testnet LSP):** Publish `@fiberstream/402-middleware` (5-line Express / MCP server paywall) wired to a self-hosted `fnn v0.11.0-rc2` Hosted LSP using `@peersyst/fiber-lsp-sdk` / `joii2020/fiber-lsp-sdk-ts`, backed by real `SUSD` & `cWBTC` testnet channels and live streaming LLM providers (OpenRouter / local Ollama).
+2. **Month 2–3 (Consumer Onboarding & Live CCH):** Integrate JoyID passkey CKB wallets with JIT inbound channel liquidity and live BTC Lightning <-> CKB Fiber CCH swaps; run closed-beta user tests with 15+ indie AI/MCP builders and SEA crypto research newsletters to validate per-prompt vs. per-second conversion uplift over $20/mo subscriptions.
+3. **Month 4–6 (`Fibb` Mirana Mainnet Launch):** Open a public directory of Fiber-402 pay-as-you-go AI tools, MCP agent endpoints, and pay-per-article crypto media networks settling natively in `USDI` and `CKB` on Nervos mainnet.
