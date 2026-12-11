@@ -6,17 +6,23 @@
  *   2. Pay-Per-Second Deep Research Stream (0.0005 USDI/sec or 0.12 CKB/sec)
  */
 
-import { USDI_UDT_TYPE_SCRIPT, verifyPreimage } from './fiber-engine.mjs';
-import { SHANNONS_PER_CKB, USDI_UNIT } from './ckb-rpc.mjs';
+import { getUdtTypeScriptForAsset, verifyPreimage } from './fiber-engine.mjs';
+import { formatAssetAmount } from './ckb-rpc.mjs';
+
+export const SUPPORTED_ASSETS = ['USDI', 'SUSD', 'cWBTC', 'CKB'];
 
 export const PRICING = {
   prompt: {
     USDI: 2_000n,                         // 0.0020 USDI (6 decimals)
+    SUSD: 2_000n,                         // 0.0020 SUSD (Sapa USD Pudge testnet stablecoin, 6 decimals)
+    cWBTC: 20n,                           // 0.00000020 cWBTC (20 sats, 8 decimals)
     CKB: 50_000_000n,                     // 0.5000 CKB (8 decimals)
     label: 'Pay-Per-Prompt AI API',
   },
   stream_tick: {
     USDI: 500n,                           // 0.0005 USDI per second
+    SUSD: 500n,                           // 0.0005 SUSD per second
+    cWBTC: 5n,                            // 0.00000005 cWBTC (5 sats) per second
     CKB: 12_000_000n,                     // 0.1200 CKB per second
     label: 'Pay-Per-Second Research Feed',
   },
@@ -169,7 +175,7 @@ export class FiberPaywall {
     if (!pricingRow) {
       return { status: 400, headers: {}, body: { error: `Unknown metered kind: ${kind}` } };
     }
-    const normalizedAsset = asset === 'CKB' ? 'CKB' : 'USDI';
+    const normalizedAsset = SUPPORTED_ASSETS.includes(asset) ? asset : 'USDI';
     const amount = pricingRow[normalizedAsset];
 
     // Step 1: No Authorization proof -> Issue HTTP 402 Payment Required with fresh Fiber `fibt1...` invoice
@@ -179,7 +185,7 @@ export class FiberPaywall {
         currency: this.engine.currency,
         description: `${pricingRow.label} (${normalizedAsset})`,
         expiry: 300,
-        udt_type_script: normalizedAsset === 'USDI' ? USDI_UDT_TYPE_SCRIPT : null,
+        udt_type_script: getUdtTypeScriptForAsset(normalizedAsset),
         hash_algorithm: 'sha256',
       }]);
 
@@ -197,7 +203,7 @@ export class FiberPaywall {
         status: 402,
         headers: {
           'WWW-Authenticate': wwwAuth,
-          'X-Fiber-Protocol': 'Fiber-402/1.0',
+          'X-Fiber-Protocol': 'Fiber-402/1.1',
         },
         body: {
           status: 402,
@@ -206,9 +212,7 @@ export class FiberPaywall {
           protocol: 'Fiber-402',
           asset: normalizedAsset,
           amount_decimal: amount.toString(),
-          amount_display: normalizedAsset === 'USDI'
-            ? `${(Number(amount) / Number(USDI_UNIT)).toFixed(4)} USDI`
-            : `${(Number(amount) / Number(SHANNONS_PER_CKB)).toFixed(4)} CKB`,
+          amount_display: formatAssetAmount(amount, normalizedAsset),
           payment_hash: paymentHash,
           invoice_address: invRes.invoice_address,
           www_authenticate: wwwAuth,

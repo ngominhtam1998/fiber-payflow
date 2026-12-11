@@ -9,20 +9,46 @@
  *      conservation, cooperative L1 shutdown, and BTC-LN CCH atomic swap quotes).
  */
 
-import { encodeFiberInvoice, decodeFiberInvoice, hexToBytes, bytesToHex } from './invoice.mjs';
+import {
+  encodeFiberInvoice,
+  decodeFiberInvoice,
+  hexToBytes,
+  bytesToHex,
+  KNOWN_UDT_SCRIPTS,
+  resolveAssetFromUdtScript,
+  getUdtTypeScriptForAsset,
+} from './invoice.mjs';
 import { findMinFeeRoute } from './router.mjs';
-import { SHANNONS_PER_CKB, USDI_UNIT, toHex } from './ckb-rpc.mjs';
+import { SHANNONS_PER_CKB, USDI_UNIT, SUSD_UNIT, CWBTC_UNIT, toHex } from './ckb-rpc.mjs';
 
-export const USDI_UDT_TYPE_SCRIPT = {
-  code_hash: '0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb',
-  hash_type: 'type',
-  args: '0x1a9c4b0e8d7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b',
-};
+export const USDI_UDT_TYPE_SCRIPT = KNOWN_UDT_SCRIPTS.USDI;
+export const SUSD_UDT_TYPE_SCRIPT = KNOWN_UDT_SCRIPTS.SUSD;
+export const WRAPPED_BTC_TYPE_SCRIPT = KNOWN_UDT_SCRIPTS.cWBTC;
+export const CWBTC_UDT_TYPE_SCRIPT = KNOWN_UDT_SCRIPTS.cWBTC;
+export { resolveAssetFromUdtScript, getUdtTypeScriptForAsset };
 
-export const WRAPPED_BTC_TYPE_SCRIPT = {
-  code_hash: '0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb',
-  hash_type: 'type',
-  args: '0x7b2c8e1f9d4a6c3b5e8f1a2d4c7b9e0f3a6d8c1b4e7f2a5d9c0b3e6f8a1d4c2b',
+export const FIBER_V011_PRESETS = {
+  localFnn: {
+    id: 'local-fnn',
+    label: 'Local fnn v0.11.0-rc2',
+    fiberRpcUrl: 'http://127.0.0.1:8227',
+    hostedLspUrl: '',
+    description: 'Direct local nervosnetwork/fiber v0.11.0-rc2 JSON-RPC daemon (Devnet / Pudge Testnet).',
+  },
+  hostedLsp: {
+    id: 'hosted-lsp',
+    label: 'Fiber v0.11.0-rc2 Hosted LSP',
+    fiberRpcUrl: 'http://127.0.0.1:8227',
+    hostedLspUrl: 'http://127.0.0.1:8228',
+    description: 'Hosted LSP endpoint (v0.11.0-rc2) interoperable with @peersyst/fiber-lsp-sdk & joii2020/fiber-lsp-sdk-ts.',
+  },
+  simulator: {
+    id: 'simulator',
+    label: 'Deterministic Simulator',
+    fiberRpcUrl: '',
+    hostedLspUrl: '',
+    description: 'Zero-setup in-memory Fiber channel graph + Live Pudge L1 RPC (testnet.ckb.dev).',
+  },
 };
 
 export const DEFAULT_LOCK_SCRIPT = {
@@ -236,6 +262,240 @@ function buildInitialTopology() {
       user_owned: false,
     },
 
+    // --- SUSD (Sapa USD Pudge Testnet Stablecoin — susd.truthixify.dev, 500 SUSD Faucet + 500 SUSD Inbound) ---
+    {
+      channel_id: '0x3300a1b2c3d4e5f60102030405060708090a0b0c0d0e0f101112131415161701',
+      channel_outpoint: '0xcc01b2c3d4e5f60102030405060708090a0b0c0d0e0f10111213141516170100000000',
+      node1: PNODE_PUBKEYS.alice,
+      node2: PNODE_PUBKEYS.tokyo,
+      asset: 'SUSD',
+      funding_udt_type_script: SUSD_UDT_TYPE_SCRIPT,
+      funding_amount: 500n * SUSD_UNIT,      // 500.0000 SUSD (matches truthixify Pudge faucet)
+      local_balance: 500n * SUSD_UNIT,
+      remote_balance: 0n,
+      offered_tlc_balance: 0n,
+      received_tlc_balance: 0n,
+      fee_rate_ppm: 350,
+      base_fee: 1n,
+      tlc_expiry_delta_ms: 86_400_000,
+      latency_ms: 13,
+      state: 'CHANNEL_READY',
+      is_public: true,
+      enabled: true,
+      created_at: now - 280_000,
+      tx_count: 0,
+      user_owned: true,
+    },
+    {
+      channel_id: '0x3300a1b2c3d4e5f60102030405060708090a0b0c0d0e0f101112131415161702',
+      channel_outpoint: '0xcc02b2c3d4e5f60102030405060708090a0b0c0d0e0f10111213141516170200000000',
+      node1: PNODE_PUBKEYS.tokyo,
+      node2: PNODE_PUBKEYS.singapore,
+      asset: 'SUSD',
+      funding_udt_type_script: SUSD_UDT_TYPE_SCRIPT,
+      funding_amount: 1000n * SUSD_UNIT,
+      local_balance: 650n * SUSD_UNIT,
+      remote_balance: 350n * SUSD_UNIT,
+      offered_tlc_balance: 0n,
+      received_tlc_balance: 0n,
+      fee_rate_ppm: 280,
+      base_fee: 1n,
+      tlc_expiry_delta_ms: 86_400_000,
+      latency_ms: 15,
+      state: 'CHANNEL_READY',
+      is_public: true,
+      enabled: true,
+      created_at: now - 540_000,
+      tx_count: 0,
+      user_owned: false,
+    },
+    {
+      channel_id: '0x3300a1b2c3d4e5f60102030405060708090a0b0c0d0e0f101112131415161703',
+      channel_outpoint: '0xcc03b2c3d4e5f60102030405060708090a0b0c0d0e0f10111213141516170300000000',
+      node1: PNODE_PUBKEYS.singapore,
+      node2: PNODE_PUBKEYS.gateway,
+      asset: 'SUSD',
+      funding_udt_type_script: SUSD_UDT_TYPE_SCRIPT,
+      funding_amount: 1000n * SUSD_UNIT,
+      local_balance: 500n * SUSD_UNIT,
+      remote_balance: 500n * SUSD_UNIT,
+      offered_tlc_balance: 0n,
+      received_tlc_balance: 0n,
+      fee_rate_ppm: 220,
+      base_fee: 1n,
+      tlc_expiry_delta_ms: 86_400_000,
+      latency_ms: 11,
+      state: 'CHANNEL_READY',
+      is_public: true,
+      enabled: true,
+      created_at: now - 540_000,
+      tx_count: 0,
+      user_owned: false,
+    },
+    {
+      channel_id: '0x3300a1b2c3d4e5f60102030405060708090a0b0c0d0e0f101112131415161704',
+      channel_outpoint: '0xcc04b2c3d4e5f60102030405060708090a0b0c0d0e0f10111213141516170400000000',
+      node1: PNODE_PUBKEYS.alice,
+      node2: PNODE_PUBKEYS.frankfurt,
+      asset: 'SUSD',
+      funding_udt_type_script: SUSD_UDT_TYPE_SCRIPT,
+      funding_amount: 100n * SUSD_UNIT,
+      local_balance: 100n * SUSD_UNIT,
+      remote_balance: 0n,
+      offered_tlc_balance: 0n,
+      received_tlc_balance: 0n,
+      fee_rate_ppm: 1600,
+      base_fee: 4n,
+      tlc_expiry_delta_ms: 86_400_000,
+      latency_ms: 27,
+      state: 'CHANNEL_READY',
+      is_public: true,
+      enabled: true,
+      created_at: now - 420_000,
+      tx_count: 0,
+      user_owned: true,
+    },
+    {
+      channel_id: '0x3300a1b2c3d4e5f60102030405060708090a0b0c0d0e0f101112131415161705',
+      channel_outpoint: '0xcc05b2c3d4e5f60102030405060708090a0b0c0d0e0f10111213141516170500000000',
+      node1: PNODE_PUBKEYS.frankfurt,
+      node2: PNODE_PUBKEYS.gateway,
+      asset: 'SUSD',
+      funding_udt_type_script: SUSD_UDT_TYPE_SCRIPT,
+      funding_amount: 500n * SUSD_UNIT,
+      local_balance: 320n * SUSD_UNIT,
+      remote_balance: 180n * SUSD_UNIT,
+      offered_tlc_balance: 0n,
+      received_tlc_balance: 0n,
+      fee_rate_ppm: 1600,
+      base_fee: 4n,
+      tlc_expiry_delta_ms: 86_400_000,
+      latency_ms: 25,
+      state: 'CHANNEL_READY',
+      is_public: true,
+      enabled: true,
+      created_at: now - 420_000,
+      tx_count: 0,
+      user_owned: false,
+    },
+
+    // --- cWBTC Channels (Dec 9 Fiber Testnet Token Payment Tutorial Rail, 8 decimals = sats) ---
+    {
+      channel_id: '0x4400a1b2c3d4e5f60102030405060708090a0b0c0d0e0f101112131415161701',
+      channel_outpoint: '0xdd01b2c3d4e5f60102030405060708090a0b0c0d0e0f10111213141516170100000000',
+      node1: PNODE_PUBKEYS.alice,
+      node2: PNODE_PUBKEYS.tokyo,
+      asset: 'cWBTC',
+      funding_udt_type_script: CWBTC_UDT_TYPE_SCRIPT,
+      funding_amount: 5_000_000n,            // 0.05000000 cWBTC (5,000,000 sats)
+      local_balance: 5_000_000n,
+      remote_balance: 0n,
+      offered_tlc_balance: 0n,
+      received_tlc_balance: 0n,
+      fee_rate_ppm: 300,
+      base_fee: 1n,
+      tlc_expiry_delta_ms: 86_400_000,
+      latency_ms: 14,
+      state: 'CHANNEL_READY',
+      is_public: true,
+      enabled: true,
+      created_at: now - 260_000,
+      tx_count: 0,
+      user_owned: true,
+    },
+    {
+      channel_id: '0x4400a1b2c3d4e5f60102030405060708090a0b0c0d0e0f101112131415161702',
+      channel_outpoint: '0xdd02b2c3d4e5f60102030405060708090a0b0c0d0e0f10111213141516170200000000',
+      node1: PNODE_PUBKEYS.tokyo,
+      node2: PNODE_PUBKEYS.singapore,
+      asset: 'cWBTC',
+      funding_udt_type_script: CWBTC_UDT_TYPE_SCRIPT,
+      funding_amount: 50_000_000n,           // 0.50 cWBTC
+      local_balance: 32_000_000n,
+      remote_balance: 18_000_000n,
+      offered_tlc_balance: 0n,
+      received_tlc_balance: 0n,
+      fee_rate_ppm: 250,
+      base_fee: 1n,
+      tlc_expiry_delta_ms: 86_400_000,
+      latency_ms: 15,
+      state: 'CHANNEL_READY',
+      is_public: true,
+      enabled: true,
+      created_at: now - 520_000,
+      tx_count: 0,
+      user_owned: false,
+    },
+    {
+      channel_id: '0x4400a1b2c3d4e5f60102030405060708090a0b0c0d0e0f101112131415161703',
+      channel_outpoint: '0xdd03b2c3d4e5f60102030405060708090a0b0c0d0e0f10111213141516170300000000',
+      node1: PNODE_PUBKEYS.singapore,
+      node2: PNODE_PUBKEYS.gateway,
+      asset: 'cWBTC',
+      funding_udt_type_script: CWBTC_UDT_TYPE_SCRIPT,
+      funding_amount: 40_000_000n,           // 0.40 cWBTC
+      local_balance: 26_000_000n,
+      remote_balance: 14_000_000n,
+      offered_tlc_balance: 0n,
+      received_tlc_balance: 0n,
+      fee_rate_ppm: 200,
+      base_fee: 1n,
+      tlc_expiry_delta_ms: 86_400_000,
+      latency_ms: 12,
+      state: 'CHANNEL_READY',
+      is_public: true,
+      enabled: true,
+      created_at: now - 520_000,
+      tx_count: 0,
+      user_owned: false,
+    },
+    {
+      channel_id: '0x4400a1b2c3d4e5f60102030405060708090a0b0c0d0e0f101112131415161704',
+      channel_outpoint: '0xdd04b2c3d4e5f60102030405060708090a0b0c0d0e0f10111213141516170400000000',
+      node1: PNODE_PUBKEYS.alice,
+      node2: PNODE_PUBKEYS.frankfurt,
+      asset: 'cWBTC',
+      funding_udt_type_script: CWBTC_UDT_TYPE_SCRIPT,
+      funding_amount: 2_000_000n,            // 0.02 cWBTC
+      local_balance: 2_000_000n,
+      remote_balance: 0n,
+      offered_tlc_balance: 0n,
+      received_tlc_balance: 0n,
+      fee_rate_ppm: 1500,
+      base_fee: 2n,
+      tlc_expiry_delta_ms: 86_400_000,
+      latency_ms: 27,
+      state: 'CHANNEL_READY',
+      is_public: true,
+      enabled: true,
+      created_at: now - 400_000,
+      tx_count: 0,
+      user_owned: true,
+    },
+    {
+      channel_id: '0x4400a1b2c3d4e5f60102030405060708090a0b0c0d0e0f101112131415161705',
+      channel_outpoint: '0xdd05b2c3d4e5f60102030405060708090a0b0c0d0e0f10111213141516170500000000',
+      node1: PNODE_PUBKEYS.frankfurt,
+      node2: PNODE_PUBKEYS.gateway,
+      asset: 'cWBTC',
+      funding_udt_type_script: CWBTC_UDT_TYPE_SCRIPT,
+      funding_amount: 20_000_000n,
+      local_balance: 14_000_000n,
+      remote_balance: 6_000_000n,
+      offered_tlc_balance: 0n,
+      received_tlc_balance: 0n,
+      fee_rate_ppm: 1500,
+      base_fee: 2n,
+      tlc_expiry_delta_ms: 86_400_000,
+      latency_ms: 25,
+      state: 'CHANNEL_READY',
+      is_public: true,
+      enabled: true,
+      created_at: now - 400_000,
+      tx_count: 0,
+      user_owned: false,
+    },
+
     // --- Native CKB Channels ---
     {
       channel_id: '0x2200c1d2e3f4a5b60102030405060708090a0b0c0d0e0f101112131415161701',
@@ -341,8 +601,9 @@ function serializeChannel(ch) {
 }
 
 export class FiberEngine {
-  constructor({ fiberRpcUrl = null, currency = 'Fibt' } = {}) {
+  constructor({ fiberRpcUrl = null, hostedLspUrl = null, currency = 'Fibt' } = {}) {
     this.fiberRpcUrl = fiberRpcUrl ? String(fiberRpcUrl).trim() : null;
+    this.hostedLspUrl = hostedLspUrl ? String(hostedLspUrl).trim() : null;
     this.currency = currency;
     this.reset();
   }
@@ -359,20 +620,70 @@ export class FiberEngine {
     this.stats = {
       paymentsCount: 0,
       totalUsdiSpent: 0n,
+      totalSusdSpent: 0n,
+      totalCwbtcSpent: 0n,
       totalCkbSpent: 0n,
       totalFeesUsdi: 0n,
+      totalFeesSusd: 0n,
+      totalFeesCwbtc: 0n,
       totalFeesCkb: 0n,
       totalLatencyMs: 0,
       l1TxCompressed: 0,
     };
   }
 
-  setRemoteRpc(url) {
+  setRemoteRpc(url, hostedLspUrl = undefined) {
     this.fiberRpcUrl = url && String(url).trim() ? String(url).trim() : null;
+    if (hostedLspUrl !== undefined) {
+      this.hostedLspUrl = hostedLspUrl && String(hostedLspUrl).trim() ? String(hostedLspUrl).trim() : null;
+    }
   }
 
   getMode() {
+    if (this.fiberRpcUrl && this.hostedLspUrl) return 'live-fnn-hosted-lsp';
     return this.fiberRpcUrl ? 'live-fnn-rpc' : 'deterministic-simulator';
+  }
+
+  /**
+   * Non-destructive JSON-RPC 2.0 health probe against an `fnn v0.11.0-rc2` or Hosted LSP URL.
+   */
+  async probeJsonRpc(endpointUrl, method = 'node_info', timeoutMs = 4500) {
+    const url = String(endpointUrl || '').trim();
+    if (!/^https?:\/\/.+/.test(url)) {
+      throw new Error('Endpoint URL must start with http:// or https://');
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const started = Date.now();
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: Date.now() % 1000000, jsonrpc: '2.0', method, params: [] }),
+        signal: controller.signal,
+      });
+      const latencyMs = Date.now() - started;
+      const text = await res.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch { /* plain text response */ }
+      if (!res.ok) {
+        return { reachable: false, endpoint: url, method, httpStatus: res.status, latencyMs, error: `HTTP ${res.status}` };
+      }
+      if (json?.error) {
+        return { reachable: true, endpoint: url, method, httpStatus: res.status, latencyMs, rpcError: json.error };
+      }
+      return { reachable: true, endpoint: url, method, httpStatus: res.status, latencyMs, result: json?.result ?? text.slice(0, 240) };
+    } catch (err) {
+      return {
+        reachable: false,
+        endpoint: url,
+        method,
+        latencyMs: Date.now() - started,
+        error: err?.name === 'AbortError' ? `Timed out after ${timeoutMs}ms` : (err?.message || 'Network unreachable'),
+      };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   _recordRpc(method, params, result, durationMs, source = this.getMode()) {
@@ -440,10 +751,19 @@ export class FiberEngine {
 
   _nodeInfo() {
     return {
-      version: 'fiber-v0.6.1-payflow-sim',
-      commit_hash: 'fnn-pudge-testnet-compat',
+      version: 'fiber-v0.11.0-rc2-payflow-sim',
+      commit_hash: 'fnn-v0.11.0-rc2-pudge-hosted-lsp-compat',
       pubkey: PNODE_PUBKEYS.alice,
-      features: ['option_data_loss_protect', 'var_onion_optin', 'option_udt_channel', 'option_cch_btc_ln'],
+      features: [
+        'option_data_loss_protect',
+        'var_onion_optin',
+        'option_udt_channel',
+        'option_hosted_lsp',
+        'option_cch_btc_ln',
+      ],
+      supported_assets: ['USDI', 'SUSD', 'cWBTC', 'CKB'],
+      hosted_lsp_url: this.hostedLspUrl,
+      lsp_sdk_compat: ['@peersyst/fiber-lsp-sdk', 'joii2020/fiber-lsp-sdk-ts'],
       node_name: 'Alice Wallet (FiberStream Pay)',
       addresses: ['/ip4/127.0.0.1/tcp/8228/p2p/QmAliceFiberEdge'],
       chain_hash: '0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606',
@@ -465,7 +785,7 @@ export class FiberEngine {
     if (fundingAmount <= 0n) throw new Error('funding_amount must be > 0');
 
     const isUdt = Boolean(params.funding_udt_type_script);
-    const asset = isUdt ? 'USDI' : 'CKB';
+    const asset = resolveAssetFromUdtScript(params.funding_udt_type_script);
     const channelId = randomBytesHex(32, true);
     const outpoint = randomBytesHex(32, true) + '00000000';
 
@@ -595,7 +915,7 @@ export class FiberEngine {
       payment_hash: paymentHash,
       payment_preimage: preimage,
       amount,
-      asset: udtTypeScript ? 'USDI' : 'CKB',
+      asset: resolveAssetFromUdtScript(udtTypeScript),
       payee_pubkey: payeePubkey,
       status: 'Open',
       created_at: Date.now(),
@@ -643,7 +963,7 @@ export class FiberEngine {
     } else {
       amount = BigInt(params.amount ?? 0);
       targetPubkey = params.target_pubkey || PNODE_PUBKEYS.gateway;
-      asset = params.udt_type_script ? 'USDI' : 'CKB';
+      asset = resolveAssetFromUdtScript(params.udt_type_script);
       paymentHash = params.payment_hash || await sha256Hex(randomBytesHex(32, true));
     }
 
@@ -740,6 +1060,12 @@ export class FiberEngine {
     if (asset === 'USDI') {
       this.stats.totalUsdiSpent += amount;
       this.stats.totalFeesUsdi += route.total_fee;
+    } else if (asset === 'SUSD') {
+      this.stats.totalSusdSpent += amount;
+      this.stats.totalFeesSusd += route.total_fee;
+    } else if (asset === 'cWBTC') {
+      this.stats.totalCwbtcSpent += amount;
+      this.stats.totalFeesCwbtc += route.total_fee;
     } else {
       this.stats.totalCkbSpent += amount;
       this.stats.totalFeesCkb += route.total_fee;
@@ -780,11 +1106,17 @@ export class FiberEngine {
     const amountUnits = BigInt(decoded.amount);
 
     // Deterministic reference conversion for testnet quote:
-    // USDI: 1 USDI = 1,000 sats (approx $100k/BTC) -> 1000 USDI base units (0.001 USDI) = 1 sat
-    // CKB:  1 CKB  = 15 sats
-    const baseSats = decoded.asset === 'USDI'
-      ? (amountUnits * 1000n + USDI_UNIT - 1n) / USDI_UNIT
-      : (amountUnits * 15n + SHANNONS_PER_CKB - 1n) / SHANNONS_PER_CKB;
+    // USDI/SUSD: 1 USD stablecoin = 1,000 sats (~$100k/BTC)
+    // cWBTC:     1:1 satoshi parity (8 decimals)
+    // CKB:       1 CKB = 15 sats
+    let baseSats;
+    if (decoded.asset === 'USDI' || decoded.asset === 'SUSD') {
+      baseSats = (amountUnits * 1000n + USDI_UNIT - 1n) / USDI_UNIT;
+    } else if (decoded.asset === 'cWBTC') {
+      baseSats = amountUnits;
+    } else {
+      baseSats = (amountUnits * 15n + SHANNONS_PER_CKB - 1n) / SHANNONS_PER_CKB;
+    }
     const minSats = baseSats < 10n ? 10n : baseSats;
     const feeSats = (minSats * 30n) / 10_000n + 2n; // 0.30% CCH hub fee + 2 sats base
     const totalSats = minSats + feeSats;
@@ -863,13 +1195,18 @@ export class FiberEngine {
   }
 
   getSnapshot() {
-    const userUsdiChannels = this.channels.filter((c) => c.user_owned && c.asset === 'USDI' && c.state === 'CHANNEL_READY');
-    const userCkbChannels = this.channels.filter((c) => c.user_owned && c.asset === 'CKB' && c.state === 'CHANNEL_READY');
+    const sumAsset = (asset) => {
+      const chs = this.channels.filter((c) => c.user_owned && c.asset === asset && c.state === 'CHANNEL_READY');
+      return {
+        local: chs.reduce((acc, c) => acc + c.local_balance, 0n),
+        capacity: chs.reduce((acc, c) => acc + c.funding_amount, 0n),
+      };
+    };
 
-    const totalUsdiLocal = userUsdiChannels.reduce((acc, c) => acc + c.local_balance, 0n);
-    const totalUsdiCapacity = userUsdiChannels.reduce((acc, c) => acc + c.funding_amount, 0n);
-    const totalCkbLocal = userCkbChannels.reduce((acc, c) => acc + c.local_balance, 0n);
-    const totalCkbCapacity = userCkbChannels.reduce((acc, c) => acc + c.funding_amount, 0n);
+    const usdi = sumAsset('USDI');
+    const susd = sumAsset('SUSD');
+    const cwbtc = sumAsset('cWBTC');
+    const ckb = sumAsset('CKB');
 
     const avgLatencyMs = this.stats.paymentsCount > 0
       ? Math.round(this.stats.totalLatencyMs / this.stats.paymentsCount)
@@ -877,27 +1214,42 @@ export class FiberEngine {
 
     // Fee savings vs Stripe ($0.30 + 2.9% per micropayment)
     const stripeBaselineUsd = this.stats.paymentsCount * 0.30;
-    const fiberFeeUsd = Number(this.stats.totalFeesUsdi) / 1_000_000 + (Number(this.stats.totalFeesCkb) / 1e8) * 0.015;
+    const fiberFeeUsd =
+      Number(this.stats.totalFeesUsdi) / 1_000_000 +
+      Number(this.stats.totalFeesSusd) / 1_000_000 +
+      (Number(this.stats.totalFeesCwbtc) / Number(CWBTC_UNIT)) * 100_000 +
+      (Number(this.stats.totalFeesCkb) / 1e8) * 0.015;
     const savedUsd = Math.max(0, stripeBaselineUsd - fiberFeeUsd);
 
     return {
       mode: this.getMode(),
       fiberRpcUrl: this.fiberRpcUrl,
+      hostedLspUrl: this.hostedLspUrl,
+      fiberVersionTarget: 'v0.11.0-rc2',
       currency: this.currency,
+      supportedAssets: ['USDI', 'SUSD', 'cWBTC', 'CKB'],
       nodes: this.nodes,
       channels: this.channels.map(serializeChannel),
       payments: Array.from(this.payments.values()).reverse().slice(0, 25),
       settlements: this.settlements.slice(0, 10),
       rpcLog: this.rpcLog.slice(0, 25),
       summary: {
-        userUsdiLocal: totalUsdiLocal.toString(),
-        userUsdiCapacity: totalUsdiCapacity.toString(),
-        userCkbLocal: totalCkbLocal.toString(),
-        userCkbCapacity: totalCkbCapacity.toString(),
+        userUsdiLocal: usdi.local.toString(),
+        userUsdiCapacity: usdi.capacity.toString(),
+        userSusdLocal: susd.local.toString(),
+        userSusdCapacity: susd.capacity.toString(),
+        userCwbtcLocal: cwbtc.local.toString(),
+        userCwbtcCapacity: cwbtc.capacity.toString(),
+        userCkbLocal: ckb.local.toString(),
+        userCkbCapacity: ckb.capacity.toString(),
         paymentsCount: this.stats.paymentsCount,
         totalUsdiSpent: this.stats.totalUsdiSpent.toString(),
+        totalSusdSpent: this.stats.totalSusdSpent.toString(),
+        totalCwbtcSpent: this.stats.totalCwbtcSpent.toString(),
         totalCkbSpent: this.stats.totalCkbSpent.toString(),
         totalFeesUsdi: this.stats.totalFeesUsdi.toString(),
+        totalFeesSusd: this.stats.totalFeesSusd.toString(),
+        totalFeesCwbtc: this.stats.totalFeesCwbtc.toString(),
         totalFeesCkb: this.stats.totalFeesCkb.toString(),
         avgLatencyMs,
         stripeBaselineUsd: Number(stripeBaselineUsd.toFixed(4)),

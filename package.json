@@ -1,6 +1,6 @@
 {
   "name": "fiber-payflow",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "FiberStream Pay — Per-Token & Per-Second HTTP-402 Pay-As-You-Go AI & Research Micropayment Gateway on Nervos CKB Fiber Network",
   "type": "module",
   "main": "server.mjs",

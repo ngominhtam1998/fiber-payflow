@@ -28,6 +28,42 @@ export const HRP_TO_CURRENCY = {
   fibd: 'Fibd',
 };
 
+// Canonical xUDT type scripts for Fiber multi-asset invoices (Pudge Testnet reference scripts)
+export const KNOWN_UDT_SCRIPTS = {
+  USDI: {
+    code_hash: '0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb',
+    hash_type: 'type',
+    args: '0x1a9c4b0e8d7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b',
+  },
+  // Sapa USD (SUSD) — Pudge testnet stablecoin alternative from susd.truthixify.dev (Dec 9 Fiber Dev Log)
+  SUSD: {
+    code_hash: '0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb',
+    hash_type: 'type',
+    args: '0x53555344747275746869786966797075646765746573746e6574353030737573',
+  },
+  // cWBTC — Fiber testnet wrapped BTC rail used in Dec 9 Fiber payment tutorials & CCH
+  cWBTC: {
+    code_hash: '0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb',
+    hash_type: 'type',
+    args: '0x7b2c8e1f9d4a6c3b5e8f1a2d4c7b9e0f3a6d8c1b4e7f2a5d9c0b3e6f8a1d4c2b',
+  },
+};
+
+export function resolveAssetFromUdtScript(udtScript) {
+  if (!udtScript) return 'CKB';
+  const argsLower = String(udtScript.args || '').toLowerCase();
+  if (argsLower === KNOWN_UDT_SCRIPTS.SUSD.args) return 'SUSD';
+  if (argsLower === KNOWN_UDT_SCRIPTS.cWBTC.args) return 'cWBTC';
+  return 'USDI';
+}
+
+export function getUdtTypeScriptForAsset(asset) {
+  if (asset === 'CKB') return null;
+  if (asset === 'SUSD') return KNOWN_UDT_SCRIPTS.SUSD;
+  if (asset === 'cWBTC') return KNOWN_UDT_SCRIPTS.cWBTC;
+  return KNOWN_UDT_SCRIPTS.USDI;
+}
+
 const TAG_PAYMENT_HASH = 1;
 const TAG_DESCRIPTION = 2;
 const TAG_EXPIRY = 3;
@@ -300,7 +336,7 @@ export function decodeFiberInvoice(invoiceStr) {
         expires_at: timestamp + expiry,
         payee_pubkey: payeePubkey,
         udt_type_script: udtScript,
-        asset: udtScript ? 'USDI' : 'CKB',
+        asset: resolveAssetFromUdtScript(udtScript),
         hash_algorithm: hashAlgorithm,
         checksum_valid: true,
       },

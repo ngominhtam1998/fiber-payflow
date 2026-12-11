@@ -55,8 +55,9 @@ async function readJsonBody(req, maxBytes = 256 * 1024) {
 export function createFiberPayflowServer({
   ckbRpcUrl = process.env.CKB_RPC_URL || DEFAULT_CKB_RPC_URL,
   fiberRpcUrl = process.env.FIBER_RPC_URL || null,
+  hostedLspUrl = process.env.FIBER_HOSTED_LSP_URL || null,
 } = {}) {
-  const engine = new FiberEngine({ fiberRpcUrl, currency: 'Fibt' });
+  const engine = new FiberEngine({ fiberRpcUrl, hostedLspUrl, currency: 'Fibt' });
   const paywall = new FiberPaywall(engine);
 
   const server = http.createServer(async (req, res) => {
@@ -69,9 +70,12 @@ export function createFiberPayflowServer({
         return sendJson(res, 200, {
           ok: true,
           service: 'FiberStream Pay',
-          version: '1.0.0',
+          version: '1.1.0',
+          fiberVersionTarget: 'v0.11.0-rc2',
           fiberMode: engine.getMode(),
           fiberRpcUrl: engine.fiberRpcUrl,
+          hostedLspUrl: engine.hostedLspUrl,
+          supportedAssets: ['USDI', 'SUSD', 'cWBTC', 'CKB'],
           ckbRpcUrl,
           verificationsCount: paywall.verificationsCount,
         });
@@ -99,15 +103,33 @@ export function createFiberPayflowServer({
       if (pathname === '/api/mode' && req.method === 'POST') {
         const body = await readJsonBody(req);
         const nextUrl = body.fiberRpcUrl ? String(body.fiberRpcUrl).trim() : null;
+        const nextLsp = body.hostedLspUrl !== undefined
+          ? (body.hostedLspUrl ? String(body.hostedLspUrl).trim() : null)
+          : undefined;
         if (nextUrl && !/^https?:\/\/.+/.test(nextUrl)) {
           return sendJson(res, 400, { error: 'fiberRpcUrl must start with http:// or https://' });
         }
-        engine.setRemoteRpc(nextUrl);
+        if (nextLsp && !/^https?:\/\/.+/.test(nextLsp)) {
+          return sendJson(res, 400, { error: 'hostedLspUrl must start with http:// or https://' });
+        }
+        engine.setRemoteRpc(nextUrl, nextLsp);
         return sendJson(res, 200, {
           ok: true,
           mode: engine.getMode(),
           fiberRpcUrl: engine.fiberRpcUrl,
+          hostedLspUrl: engine.hostedLspUrl,
         });
+      }
+
+      if (pathname === '/api/probe' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const targetUrl = String(body.url || '').trim();
+        const method = String(body.method || 'node_info').trim() || 'node_info';
+        if (!/^https?:\/\/.+/.test(targetUrl)) {
+          return sendJson(res, 400, { reachable: false, error: 'Probe URL must start with http:// or https://' });
+        }
+        const probe = await engine.probeJsonRpc(targetUrl, method);
+        return sendJson(res, 200, probe);
       }
 
       if (pathname === '/api/reset' && req.method === 'POST') {

@@ -7,6 +7,10 @@ export const DEFAULT_CKB_RPC_URL = 'https://testnet.ckb.dev/';
 export const SHANNONS_PER_CKB = 100_000_000n;
 export const USDI_DECIMALS = 6;
 export const USDI_UNIT = 1_000_000n;
+export const SUSD_DECIMALS = 6;
+export const SUSD_UNIT = 1_000_000n;
+export const CWBTC_DECIMALS = 8;
+export const CWBTC_UNIT = 100_000_000n; // 1 cWBTC = 100,000,000 sats
 
 /**
  * Decode Nervos CKB 64-bit packed epoch hex string.
@@ -45,41 +49,56 @@ export function formatAssetAmount(baseUnits, asset = 'USDI') {
     const frac = (scaled % 10_000n).toString().padStart(4, '0');
     return `${whole.toLocaleString('en-US')}.${frac} CKB`;
   }
+  if (asset === 'cWBTC') {
+    const whole = bi / CWBTC_UNIT;
+    const frac = (bi % CWBTC_UNIT).toString().padStart(8, '0');
+    return `${whole.toLocaleString('en-US')}.${frac} cWBTC`;
+  }
   if (asset === 'SATS' || asset === 'BTC') {
     return `${Number(bi).toLocaleString('en-US')} sats`;
   }
+  const symbol = asset === 'SUSD' ? 'SUSD' : 'USDI';
   const scaled = (bi + 50n) / 100n; // round to 4 decimals (1e2 base units)
   const whole = scaled / 10_000n;
   const frac = (scaled % 10_000n).toString().padStart(4, '0');
-  return `${whole.toLocaleString('en-US')}.${frac} USDI`;
+  return `${whole.toLocaleString('en-US')}.${frac} ${symbol}`;
 }
 
-export async function ckbJsonRpc(method, params = [], rpcUrl = DEFAULT_CKB_RPC_URL, timeoutMs = 10000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const started = Date.now();
-  try {
-    const res = await fetch(rpcUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: Date.now() % 1000000, jsonrpc: '2.0', method, params }),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      throw new Error(`CKB RPC HTTP ${res.status} (${method})`);
+export async function ckbJsonRpc(method, params = [], rpcUrl = DEFAULT_CKB_RPC_URL, timeoutMs = 4500, retries = 2) {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const started = Date.now();
+    try {
+      const res = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: Date.now() % 1000000, jsonrpc: '2.0', method, params }),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        throw new Error(`CKB RPC HTTP ${res.status} (${method})`);
+      }
+      const payload = await res.json();
+      if (payload.error) {
+        throw new Error(`CKB RPC Error ${payload.error.code}: ${payload.error.message}`);
+      }
+      return {
+        result: payload.result,
+        latencyMs: Date.now() - started,
+        rpcUrl,
+      };
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    } finally {
+      clearTimeout(timer);
     }
-    const payload = await res.json();
-    if (payload.error) {
-      throw new Error(`CKB RPC Error ${payload.error.code}: ${payload.error.message}`);
-    }
-    return {
-      result: payload.result,
-      latencyMs: Date.now() - started,
-      rpcUrl,
-    };
-  } finally {
-    clearTimeout(timer);
   }
+  throw lastErr;
 }
 
 export async function getTipHeader(rpcUrl = DEFAULT_CKB_RPC_URL) {

@@ -20,9 +20,9 @@
         <div>
           <h1 class="brand-title">
             FiberStream Pay
-            <span class="brand-tag">Nervos Fiber · HTTP-402</span>
+            <span class="brand-tag">Fiber v0.11.0-rc2 · HTTP-402</span>
           </h1>
-          <p class="brand-sub">Per-Prompt AI API &amp; Per-Second Research Metering — Sub-80ms USDI / CKB Channels</p>
+          <p class="brand-sub">Per-Prompt AI API &amp; Per-Second Research Metering — Sub-80ms USDI / SUSD / cWBTC / CKB Channels</p>
         </div>
       </div>
 
@@ -32,12 +32,12 @@
           <span id="ckbTipText">Connecting CKB Pudge RPC...</span>
         </button>
 
-        <div id="fiberModePill" class="pill pill-mode">
+        <button id="fiberModePill" class="pill pill-mode" type="button" title="Click to inspect Live vs Simulated Transparency Matrix">
           <span class="dot warn" id="modeDot"></span>
-          <span id="fiberModeText">Fiber Simulator · Live CKB L1</span>
-        </div>
+          <span id="fiberModeText"><span class="pill-mode-live-tag">LIVE:</span> Pudge L1 + HTTP-402/SHA-256 · <span class="pill-mode-sim-tag">SIM:</span> Channel Graph</span>
+        </button>
 
-        <button id="openRpcModalBtn" class="btn btn-sm" type="button">Connect fnn RPC</button>
+        <button id="openRpcModalBtn" class="btn btn-sm" type="button">Connect fnn / LSP</button>
         <button id="resetDemoBtn" class="btn btn-sm" type="button">Reset Channels</button>
       </div>
     </div>
@@ -48,8 +48,8 @@
     <section class="kpi-grid" aria-label="Live FiberStream Metrics">
       <div class="kpi-card">
         <div class="kpi-label">
-          <span>USDI Channel Balance (RGB++ xUDT)</span>
-          <span class="badge badge-usdi">USDI</span>
+          <span id="kpiActiveLabel">Active Rail Balance (USDI xUDT)</span>
+          <span id="kpiActiveBadge" class="badge badge-usdi">USDI</span>
         </div>
         <div id="kpiUsdi" class="kpi-value emerald num">75.0000 USDI</div>
         <div id="kpiUsdiMeta" class="kpi-meta num">75.0000 / 75.0000 USDI outbound capacity</div>
@@ -57,11 +57,11 @@
 
       <div class="kpi-card">
         <div class="kpi-label">
-          <span>CKB Native Channel Balance</span>
-          <span class="badge badge-ckb">CKB</span>
+          <span>Testnet Rails (SUSD · cWBTC)</span>
+          <span class="badge badge-susd">v0.11-rc2</span>
         </div>
-        <div id="kpiCkb" class="kpi-value num">500.0000 CKB</div>
-        <div id="kpiCkbMeta" class="kpi-meta num">500.0000 / 500.0000 CKB outbound capacity</div>
+        <div id="kpiCkb" class="kpi-value num" style="font-size:19px">600.000 SUSD · 0.070 cWBTC</div>
+        <div id="kpiCkbMeta" class="kpi-meta num">CKB Native: 500.0000 CKB · susd.truthixify.dev ready</div>
       </div>
 
       <div class="kpi-card">
@@ -101,16 +101,23 @@
           <div id="pane-prompt" class="tab-pane active">
             <div class="row-between">
               <div>
-                <span class="field-label" style="margin-bottom:3px">Settlement Asset (Multi-Asset Fiber)</span>
+                <span class="field-label" style="margin-bottom:3px">Settlement Asset (Multi-Asset Fiber v0.11.0-rc2)</span>
                 <div class="segmented" role="group" aria-label="Asset selector">
-                  <button class="seg-btn active" data-asset="USDI" type="button">USDI · 0.0020 / call</button>
-                  <button class="seg-btn" data-asset="CKB" type="button">CKB · 0.5000 / call</button>
+                  <button class="seg-btn active" data-asset="USDI" type="button">USDI · 0.0020</button>
+                  <button class="seg-btn" data-asset="SUSD" type="button" title="Sapa USD Pudge Testnet stablecoin (susd.truthixify.dev)">SUSD · 0.0020</button>
+                  <button class="seg-btn" data-asset="cWBTC" type="button" title="Fiber Dec 9 tutorial wrapped BTC rail (8 decimals)">cWBTC · 20 sats</button>
+                  <button class="seg-btn" data-asset="CKB" type="button">CKB · 0.5000</button>
                 </div>
               </div>
               <div style="text-align:right">
                 <div class="field-label" style="margin-bottom:2px">Zero Subscriptions</div>
                 <div class="mono" style="font-size:11.5px;color:var(--emerald)">HTTP 402 -> fibt1... -> SHA-256</div>
               </div>
+            </div>
+
+            <div id="assetRailNote" class="asset-rail-note">
+              <span><strong>Active Rail: USDI</strong> (RGB++ xUDT stablecoin · 6 decimals · $0.0020 / prompt)</span>
+              <span class="mono" style="color:var(--emerald)">fibt1... TLV udt_script</span>
             </div>
 
             <div>
@@ -178,7 +185,7 @@
               <div>
                 <div style="font-weight:700;font-size:13.5px">Metered Research &amp; Alpha Stream</div>
                 <div style="font-size:12px;color:var(--text-muted)">
-                  Pay <strong style="color:var(--emerald)">0.0005 USDI/sec</strong> (or 0.12 CKB/sec) only while reading. Pause any second and keep every unspent fraction.
+                  Pay <strong id="streamRateLabel" style="color:var(--emerald)">0.0005 USDI/sec</strong> (switches live with selected rail: USDI / SUSD / cWBTC / CKB). Pause any second and keep every unspent fraction.
                 </div>
               </div>
               <div class="row">
@@ -264,8 +271,11 @@
           <!-- Active User Channels & L1 Shutdown -->
           <div>
             <div class="row-between" style="margin-bottom:8px">
-              <span class="field-label" style="margin:0">Alice's Open Fiber Channels (Live Balance Conservation)</span>
-              <span class="mono" style="font-size:11px;color:var(--text-muted)">Local + Remote === Capacity</span>
+              <span class="field-label" style="margin:0" id="channelListHeading">Alice's Open Fiber Channels (USDI · Balance Conservation)</span>
+              <div class="row" style="gap:6px">
+                <button id="toggleAllChannelsBtn" class="btn btn-sm" type="button">Show All 4 Rails</button>
+                <span class="mono" style="font-size:11px;color:var(--text-muted)">Local + Remote === Cap</span>
+              </div>
             </div>
             <div id="channelList" class="channel-list"></div>
           </div>
@@ -279,6 +289,8 @@
               <label class="field-label" for="newChAsset">Asset</label>
               <select id="newChAsset">
                 <option value="USDI">USDI (xUDT)</option>
+                <option value="SUSD">SUSD (Pudge)</option>
+                <option value="cWBTC">cWBTC (BTC)</option>
                 <option value="CKB">CKB (Native)</option>
               </select>
             </div>
@@ -360,20 +372,20 @@
             </div>
 
             <div class="gtm-card">
-              <h4>3. Live vs. Simulated Transparency Matrix</h4>
+              <h4>3. Live vs. Simulated Transparency Matrix (v1.1.0)</h4>
               <ul>
-                <li><strong>LIVE On-Chain (Real):</strong> Nervos CKB Pudge Testnet JSON-RPC (<span class="mono">https://testnet.ckb.dev/</span> — real tip block, epoch bitfield decoding, difficulty, fee stats).</li>
-                <li><strong>LIVE Protocol Engine (Real):</strong> Genuine BIP-350 Bech32m <span class="mono">fibt1...</span> invoice codec, SHA-256 preimage verification, HTTP-402 middleware (<span class="mono">server.mjs</span>), Dijkstra min-fee TLC router, and strict channel conservation.</li>
-                <li><strong>Simulated by Default (Optional Live fnn):</strong> Multi-hop channel liquidity &amp; BTC-LN CCH quotes run locally in deterministic simulator mode so judges can test zero-setup; plug in any local <span class="mono">fnn</span> URL via "Connect fnn RPC" to switch live.</li>
+                <li><strong>LIVE On-Chain (Real):</strong> Nervos CKB Pudge Testnet JSON-RPC (<span class="mono">https://testnet.ckb.dev/</span> — real tip block, 64-bit epoch bitfield decoding, difficulty, fee stats).</li>
+                <li><strong>LIVE Protocol Engine (Real):</strong> Genuine BIP-350 Bech32m <span class="mono">fibt1...</span> multi-asset invoice codec (<span class="mono">USDI</span>, <span class="mono">SUSD</span>, <span class="mono">cWBTC</span>, <span class="mono">CKB</span>), SHA-256 preimage verification, HTTP-402 middleware (<span class="mono">server.mjs</span>), Dijkstra min-fee TLC router, and strict channel conservation.</li>
+                <li><strong>Simulated by Default (Optional Live fnn v0.11.0-rc2 / Hosted LSP):</strong> Because no shared public Fiber LSP exists during the hackathon, multi-hop channel balances &amp; BTC-LN CCH quotes run locally in deterministic simulator mode so judges can test zero-setup; plug in any local <span class="mono">fnn v0.11.0-rc2</span> or Hosted LSP endpoint via "Connect fnn / LSP" (compatible with <span class="mono">@peersyst/fiber-lsp-sdk</span> &amp; <span class="mono">fiber-lsp-sdk-ts</span>).</li>
               </ul>
             </div>
 
             <div class="gtm-card">
               <h4>4. Go-To-Market &amp; Post-Hackathon Roadmap</h4>
               <ul>
-                <li><strong>Phase 1 (Launch):</strong> Drop-in <span class="mono">fiber-402</span> Express/Node middleware npm package for indie LLM &amp; MCP tool developers.</li>
-                <li><strong>Phase 2 (Onboarding):</strong> One-click JoyID Passkey wallet + hosted Fiber LSP inbound liquidity so users fund once with USDI or BTC Lightning via CCH.</li>
-                <li><strong>Phase 3 (Mainnet):</strong> <span class="mono">Fibb</span> Mirana mainnet rollout targeting AI agent marketplaces &amp; pay-per-article crypto media networks.</li>
+                <li><strong>v1.1.0 Shipped (Quest 3):</strong> Added <span class="mono">SUSD</span> (<a href="https://susd.truthixify.dev/" target="_blank" rel="noopener" style="color:var(--emerald)">susd.truthixify.dev</a> 500 SUSD faucet rail), <span class="mono">cWBTC</span> (Dec 9 Fiber tutorial rail), and <span class="mono">fnn v0.11.0-rc2</span> Hosted LSP config &amp; JSON-RPC probe.</li>
+                <li><strong>Phase 1 (Launch):</strong> Drop-in <span class="mono">@fiberstream/402-middleware</span> Express/MCP package + Hosted LSP inbound liquidity via <span class="mono">@peersyst/fiber-lsp-sdk</span> / <span class="mono">fiber-lsp-sdk-ts</span>.</li>
+                <li><strong>Phase 2 (Mainnet):</strong> JoyID passkey onboarding + <span class="mono">Fibb</span> Mirana mainnet rollout for indie AI tools, autonomous MCP agents &amp; pay-per-article crypto research networks.</li>
               </ul>
             </div>
           </div>
@@ -391,26 +403,47 @@
     </span>
   </footer>
 
-  <!-- Connect Live Fiber Node RPC Modal -->
+  <!-- Connect Live Fiber Node v0.11.0-rc2 / Hosted LSP Modal -->
   <div id="rpcModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rpcModalTitle">
     <div class="modal">
       <div class="panel-header">
-        <h3 id="rpcModalTitle" class="panel-title">Connect Live Nervos Fiber Node (fnn)</h3>
+        <h3 id="rpcModalTitle" class="panel-title">Connect Fiber v0.11.0-rc2 (fnn) &amp; Hosted LSP</h3>
         <button id="closeRpcModalBtn" class="btn btn-sm" type="button">Close</button>
       </div>
       <div class="panel-body">
         <p style="margin:0;font-size:12.5px;color:var(--text-muted)">
-          Because there is no shared public Fiber LSP during the hackathon, FiberStream Pay runs a deterministic local Fiber engine by default while querying <strong>LIVE CKB Pudge Testnet</strong>. If you are running a local <span class="mono">fnn</span> daemon, enter its JSON-RPC URL below to forward calls live:
+          No shared public Fiber LSP is provided during the hackathon, so FiberStream Pay runs a deterministic local Fiber channel engine by default alongside <strong>LIVE CKB Pudge Testnet L1 RPC</strong>. Connect a local <span class="mono">fnn v0.11.0-rc2</span> daemon or self-hosted <strong>Hosted LSP</strong> below:
         </p>
         <div>
-          <label class="field-label" for="fnnRpcInput">Fiber Node JSON-RPC URL (leave blank for Simulator Mode)</label>
+          <span class="field-label">Quick Presets (Fiber Dec 9 Dev Log · v0.11.0-rc2)</span>
+          <div class="preset-row">
+            <button id="presetLocalFnnBtn" class="btn btn-sm" type="button">Local fnn v0.11.0-rc2 (:8227)</button>
+            <button id="presetHostedLspBtn" class="btn btn-sm btn-amber" type="button">v0.11.0-rc2 Hosted LSP (:8228)</button>
+            <button id="presetSimBtn" class="btn btn-sm" type="button">Simulator (Zero Setup)</button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="fnnRpcInput">Fiber Node JSON-RPC URL (fnn v0.11.0-rc2 — leave blank for Simulator)</label>
           <input id="fnnRpcInput" type="text" class="mono" placeholder="http://127.0.0.1:8227" />
         </div>
-        <div class="row-between">
-          <button id="useSimBtn" class="btn" type="button">Use Deterministic Simulator</button>
-          <button id="saveRpcBtn" class="btn btn-primary" type="button">Save &amp; Test node_info</button>
+        <div>
+          <label class="field-label" for="hostedLspInput">Hosted LSP Endpoint URL (Optional — v0.11.0-rc2 Hosted LSP / Wallet Client)</label>
+          <input id="hostedLspInput" type="text" class="mono" placeholder="http://127.0.0.1:8228 (or https://your-lsp.example.com)" />
         </div>
-        <pre id="rpcModalStatus" class="code-pre" style="max-height:130px">Current Mode: Deterministic Fiber Simulator (zero setup) + Live CKB Pudge Testnet L1.</pre>
+        <div class="lsp-compat-box">
+          <strong>Hosted LSP SDK Interoperability (v0.11.0-rc2):</strong> Ready for inbound liquidity provisioning &amp; JIT channel opens with
+          <a href="https://www.npmjs.com/package/@peersyst/fiber-lsp-sdk" target="_blank" rel="noopener">@peersyst/fiber-lsp-sdk</a> (Bitcoin Light) &amp;
+          <a href="https://github.com/joii2020/fiber-lsp-sdk-ts" target="_blank" rel="noopener">joii2020/fiber-lsp-sdk-ts</a> (DevRel).
+          Testnet rails: <a href="https://susd.truthixify.dev/" target="_blank" rel="noopener">SUSD Faucet</a> (500 SUSD + 500 SUSD inbound channel) &amp; <span class="mono">cWBTC</span>.
+        </div>
+        <div class="row-between">
+          <button id="useSimBtn" class="btn" type="button">Use Simulator</button>
+          <div class="row" style="gap:8px">
+            <button id="probeRpcBtn" class="btn btn-amber" type="button">Test JSON-RPC Probe</button>
+            <button id="saveRpcBtn" class="btn btn-primary" type="button">Save &amp; Connect</button>
+          </div>
+        </div>
+        <pre id="rpcModalStatus" class="code-pre" style="max-height:145px">Current Mode: LIVE Pudge L1 RPC (testnet.ckb.dev) + LIVE HTTP-402/SHA-256 | SIMULATED Channel Graph (fnn v0.11.0-rc2 compatible).</pre>
       </div>
     </div>
   </div>

@@ -175,9 +175,17 @@ try {
   const shot1 = await cdp.screenshot('qa_01_initial_desktop.png', { fullPage: true });
   console.log(`[QA] Saved ${shot1}`);
 
-  // Flow 1: Click Pay & Stream Prompt, then 5x Burst Benchmark
+  // Flow 1: Test SUSD & cWBTC selectors, then Pay & Stream Prompt + 5x Burst Benchmark
+  await cdp.evalJs(`document.querySelector('[data-asset="SUSD"]').click()`);
+  await new Promise((r) => setTimeout(r, 200));
   await cdp.evalJs(`document.getElementById('payPromptBtn').click()`);
   await new Promise((r) => setTimeout(r, 1500));
+  await cdp.evalJs(`document.querySelector('[data-asset="cWBTC"]').click()`);
+  await new Promise((r) => setTimeout(r, 200));
+  await cdp.evalJs(`document.getElementById('payPromptBtn').click()`);
+  await new Promise((r) => setTimeout(r, 1500));
+  await cdp.evalJs(`document.querySelector('[data-asset="USDI"]').click()`);
+  await new Promise((r) => setTimeout(r, 200));
   await cdp.evalJs(`document.getElementById('burstBtn').click()`);
   await new Promise((r) => setTimeout(r, 1400));
 
@@ -213,6 +221,18 @@ try {
 
   const shot3 = await cdp.screenshot('qa_03_cch_and_gtm_brief.png', { fullPage: true });
   console.log(`[QA] Saved ${shot3}`);
+
+  // Flow 2b: Open Connect fnn v0.11.0-rc2 / Hosted LSP modal, click preset + simulator probe
+  await cdp.evalJs(`document.getElementById('openRpcModalBtn').click()`);
+  await new Promise((r) => setTimeout(r, 250));
+  await cdp.evalJs(`document.getElementById('presetHostedLspBtn').click()`);
+  await new Promise((r) => setTimeout(r, 200));
+  const shotLsp = await cdp.screenshot('qa_03b_v011_lsp_modal.png', { fullPage: false });
+  console.log(`[QA] Saved ${shotLsp}`);
+  await cdp.evalJs(`document.getElementById('closeRpcModalBtn').click()`);
+  await new Promise((r) => setTimeout(r, 200));
+  const brokenImages = await cdp.evalJs(`[...document.querySelectorAll('img')].filter(i => !i.complete || i.naturalWidth === 0).length`);
+  console.log(`[QA] Broken images: ${brokenImages}`);
 
   // Flow 3: Mobile 390x844 responsive check
   await cdp.send('Emulation.setDeviceMetricsOverride', {

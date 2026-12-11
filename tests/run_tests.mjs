@@ -1,8 +1,8 @@
 /**
- * FiberStream Pay — Automated Verification Suite (18 Tests, Zero External Frameworks)
- * Covers live Nervos CKB Pudge Testnet RPC, Bech32m fibt1 invoice codec,
- * Dijkstra min-fee TLC router, Fiber JSON-RPC engine, balance conservation,
- * BTC-LN CCH swaps, cooperative L1 shutdown, and live HTTP-402 gateway server.
+ * FiberStream Pay — Automated Verification Suite (22 Tests, Zero External Frameworks)
+ * Covers live Nervos CKB Pudge Testnet RPC, Bech32m fibt1 multi-asset invoice codec (USDI/SUSD/cWBTC/CKB),
+ * Dijkstra min-fee TLC router, Fiber v0.11.0-rc2 Hosted LSP config & JSON-RPC probe,
+ * balance conservation, BTC-LN CCH swaps, cooperative L1 shutdown, and live HTTP-402 gateway server.
  */
 
 import assert from 'node:assert/strict';
@@ -24,6 +24,9 @@ import {
   FiberEngine,
   PNODE_PUBKEYS,
   USDI_UDT_TYPE_SCRIPT,
+  SUSD_UDT_TYPE_SCRIPT,
+  CWBTC_UDT_TYPE_SCRIPT,
+  FIBER_V011_PRESETS,
   sha256Hex,
   verifyPreimage,
 } from '../src/fiber-engine.mjs';
@@ -446,8 +449,144 @@ try {
     assert.ok(d2.chunk && d2.chunk.title.length > 5);
   });
 
-  // 18. Canonical src/ <-> docs/lib/ Sync Verification
-  await runTest('18. Isomorphic src/*.mjs and docs/lib/*.mjs are byte-for-byte identical', async () => {
+  // 18. SUSD (Sapa USD) & cWBTC Bech32m Invoice Round-Trip + Multi-Asset Routing Isolation
+  await runTest('18. SUSD & cWBTC Bech32m fibt1... round-trip + isolated multi-hop routing & conservation', async () => {
+    const eng = new FiberEngine();
+    const snapBefore = eng.getSnapshot();
+    assert.equal(snapBefore.summary.userSusdLocal, (600n * USDI_UNIT).toString());
+    assert.equal(snapBefore.summary.userCwbtcLocal, '7000000');
+
+    // SUSD invoice & settlement
+    const susdInv = await eng.rpc('new_invoice', [{
+      amount: '0x7d0', // 2000 = 0.0020 SUSD
+      currency: 'Fibt',
+      description: 'Sapa USD Testnet Prompt',
+      udt_type_script: SUSD_UDT_TYPE_SCRIPT,
+    }]);
+    assert.equal(decodeFiberInvoice(susdInv.invoice_address).invoice.decoded.asset, 'SUSD');
+    const susdPay = await eng.rpc('send_payment', [{ invoice: susdInv.invoice_address }]);
+    assert.equal(susdPay.status, 'Success');
+    assert.equal(susdPay.asset, 'SUSD');
+
+    // cWBTC invoice & settlement + 1:1 satoshi CCH receive_btc parity
+    const cwbtcInv = await eng.rpc('new_invoice', [{
+      amount: '0x14', // 20 sats = 0.00000020 cWBTC
+      currency: 'Fibt',
+      description: 'cWBTC Testnet Prompt',
+      udt_type_script: CWBTC_UDT_TYPE_SCRIPT,
+    }]);
+    assert.equal(decodeFiberInvoice(cwbtcInv.invoice_address).invoice.decoded.asset, 'cWBTC');
+    const cchOrder = await eng.rpc('receive_btc', [{ fiber_pay_req: cwbtcInv.invoice_address }]);
+    assert.equal(cchOrder.destination_asset, 'cWBTC');
+    assert.equal(cchOrder.payment_hash, cwbtcInv.invoice.data.payment_hash);
+
+    const cwbtcPay = await eng.rpc('send_payment', [{ invoice: cwbtcInv.invoice_address }]);
+    assert.equal(cwbtcPay.status, 'Success');
+    assert.equal(cwbtcPay.asset, 'cWBTC');
+
+    // Verify USDI and CKB balances were untouched + every channel conserved
+    const snapAfter = eng.getSnapshot();
+    assert.equal(snapAfter.summary.userUsdiLocal, snapBefore.summary.userUsdiLocal);
+    assert.equal(snapAfter.summary.userCkbLocal, snapBefore.summary.userCkbLocal);
+    assert.ok(BigInt(snapAfter.summary.userSusdLocal) < BigInt(snapBefore.summary.userSusdLocal));
+    assert.ok(BigInt(snapAfter.summary.userCwbtcLocal) < BigInt(snapBefore.summary.userCwbtcLocal));
+    for (const ch of eng.channels) {
+      assert.equal(ch.local_balance + ch.remote_balance, ch.funding_amount);
+    }
+  });
+
+  // 19. Wire HTTP-402 Pay-Per-Prompt over SUSD & cWBTC Rails
+  await runTest('19. Wire HTTP-402 Pay-Per-Prompt settles cleanly over SUSD and cWBTC rails', async () => {
+    for (const asset of ['SUSD', 'cWBTC']) {
+      const r1 = await fetch(`${baseUrl}/api/meter/prompt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ asset, model: 'rgbpp-architect', prompt: `Test ${asset} rail` }),
+      });
+      assert.equal(r1.status, 402);
+      assert.equal(r1.headers.get('x-fiber-protocol'), 'Fiber-402/1.1');
+      const ch = await r1.json();
+      assert.equal(ch.asset, asset);
+
+      const payJson = await (await fetch(`${baseUrl}/api/fiber/rpc`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: 19, jsonrpc: '2.0', method: 'send_payment', params: [{ invoice: ch.invoice_address }] }),
+      })).json();
+      assert.equal(payJson.result.status, 'Success');
+      assert.equal(payJson.result.asset, asset);
+
+      const r2 = await fetch(`${baseUrl}/api/meter/prompt`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Fiber ${ch.payment_hash}:${payJson.result.payment_preimage}`,
+        },
+        body: JSON.stringify({ asset, model: 'rgbpp-architect', prompt: `Test ${asset} rail` }),
+      });
+      assert.equal(r2.status, 200);
+      const d2 = await r2.json();
+      assert.equal(d2.verified, true);
+      assert.equal(d2.settlement.asset, asset);
+    }
+  });
+
+  // 20. Fiber v0.11.0-rc2 Hosted LSP Config, Presets & SDK Metadata
+  await runTest('20. Fiber v0.11.0-rc2 Hosted LSP presets, /api/health & /api/mode configuration', async () => {
+    assert.ok(FIBER_V011_PRESETS.hostedLsp.hostedLspUrl.startsWith('http://'));
+    const health = await (await fetch(`${baseUrl}/api/health`)).json();
+    assert.equal(health.version, '1.1.0');
+    assert.equal(health.fiberVersionTarget, 'v0.11.0-rc2');
+    assert.deepEqual(health.supportedAssets, ['USDI', 'SUSD', 'cWBTC', 'CKB']);
+
+    const infoJson = await (await fetch(`${baseUrl}/api/fiber/rpc`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 20, jsonrpc: '2.0', method: 'node_info', params: [] }),
+    })).json();
+    assert.ok(infoJson.result.version.includes('v0.11.0-rc2'));
+    assert.ok(infoJson.result.features.includes('option_hosted_lsp'));
+    assert.ok(infoJson.result.lsp_sdk_compat.includes('@peersyst/fiber-lsp-sdk'));
+
+    // Set & reset Hosted LSP config via /api/mode
+    const modeSet = await (await fetch(`${baseUrl}/api/mode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fiberRpcUrl: 'http://127.0.0.1:8227', hostedLspUrl: 'http://127.0.0.1:8228' }),
+    })).json();
+    assert.equal(modeSet.mode, 'live-fnn-hosted-lsp');
+    assert.equal(modeSet.hostedLspUrl, 'http://127.0.0.1:8228');
+
+    const modeReset = await (await fetch(`${baseUrl}/api/mode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fiberRpcUrl: null, hostedLspUrl: null }),
+    })).json();
+    assert.equal(modeReset.mode, 'deterministic-simulator');
+  });
+
+  // 21. Live JSON-RPC Probe Endpoint (/api/probe)
+  await runTest('21. /api/probe succeeds against live JSON-RPC endpoint and handles unreachable host safely', async () => {
+    const okProbe = await (await fetch(`${baseUrl}/api/probe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: `${baseUrl}/api/fiber/rpc`, method: 'node_info' }),
+    })).json();
+    assert.equal(okProbe.reachable, true);
+    assert.equal(okProbe.httpStatus, 200);
+    assert.ok(okProbe.result.version.includes('v0.11.0-rc2'));
+
+    const badProbe = await (await fetch(`${baseUrl}/api/probe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'http://127.0.0.1:1', method: 'node_info' }),
+    })).json();
+    assert.equal(badProbe.reachable, false);
+    assert.ok(typeof badProbe.error === 'string' && badProbe.error.length > 0);
+  });
+
+  // 22. Canonical src/ <-> docs/lib/ Sync Verification
+  await runTest('22. Isomorphic src/*.mjs and docs/lib/*.mjs are byte-for-byte identical', async () => {
     const srcFiles = (await fs.readdir(path.join(ROOT_DIR, 'src'))).filter((f) => f.endsWith('.mjs'));
     assert.ok(srcFiles.length >= 5);
     for (const file of srcFiles) {

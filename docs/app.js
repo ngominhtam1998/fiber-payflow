@@ -5,9 +5,53 @@
  *   - Static GitHub Pages Mode: Direct LIVE CKB Pudge RPC (CORS) + Isomorphic FiberEngine/Paywall in-browser
  */
 
-import { fetchLiveCkbTelemetry, formatAssetAmount, SHANNONS_PER_CKB, USDI_UNIT } from './lib/ckb-rpc.mjs';
-import { FiberEngine, PNODE_PUBKEYS, USDI_UDT_TYPE_SCRIPT } from './lib/fiber-engine.mjs';
-import { FiberPaywall, AI_MODELS } from './lib/paywall.mjs';
+import {
+  fetchLiveCkbTelemetry,
+  formatAssetAmount,
+  SHANNONS_PER_CKB,
+  USDI_UNIT,
+  SUSD_UNIT,
+  CWBTC_UNIT,
+} from './lib/ckb-rpc.mjs';
+import {
+  FiberEngine,
+  PNODE_PUBKEYS,
+  USDI_UDT_TYPE_SCRIPT,
+  FIBER_V011_PRESETS,
+  getUdtTypeScriptForAsset,
+} from './lib/fiber-engine.mjs';
+import { FiberPaywall, AI_MODELS, PRICING } from './lib/paywall.mjs';
+
+const ASSET_META = {
+  USDI: {
+    label: 'USDI (RGB++ xUDT)',
+    badgeClass: 'badge-usdi',
+    unit: USDI_UNIT,
+    topoDesc: 'RGB++ xUDT Stablecoin',
+    noteHtml: '<span><strong>Active Rail: USDI</strong> (RGB++ xUDT stablecoin · 6 decimals · 0.0020 USDI / prompt)</span><span class="mono" style="color:var(--emerald)">fibt1... TLV udt_script</span>',
+  },
+  SUSD: {
+    label: 'SUSD (Sapa USD · Pudge)',
+    badgeClass: 'badge-susd',
+    unit: SUSD_UNIT,
+    topoDesc: 'Sapa USD Testnet Stablecoin',
+    noteHtml: '<span><strong>Active Rail: SUSD</strong> (Sapa USD Pudge stablecoin · 500 SUSD faucet + 500 SUSD inbound channel)</span><a href="https://susd.truthixify.dev/" target="_blank" rel="noopener" class="mono">susd.truthixify.dev ↗</a>',
+  },
+  cWBTC: {
+    label: 'cWBTC (Wrapped BTC)',
+    badgeClass: 'badge-cwbtc',
+    unit: CWBTC_UNIT,
+    topoDesc: 'Dec 9 Fiber Tutorial cWBTC',
+    noteHtml: '<span><strong>Active Rail: cWBTC</strong> (Dec 9 Fiber tutorial wrapped BTC rail · 8 decimals · 20 sats / prompt)</span><span class="mono" style="color:var(--amber)">CCH 1:1 satoshi parity</span>',
+  },
+  CKB: {
+    label: 'CKB (Native Shannons)',
+    badgeClass: 'badge-ckb',
+    unit: SHANNONS_PER_CKB,
+    topoDesc: 'Native Shannons',
+    noteHtml: '<span><strong>Active Rail: CKB</strong> (Native Nervos CKB Shannons · 8 decimals · 0.5000 CKB / prompt)</span><span class="mono" style="color:var(--cyan)">No UDT script overhead</span>',
+  },
+};
 
 // --- Runtime Transport Layer (Auto-detects Server vs Static GitHub Pages) ---
 let runtimeMode = 'detecting'; // 'server' | 'browser-static'
@@ -88,17 +132,34 @@ async function apiMeterCall(endpoint, body, authHeader = null) {
   return localPaywall.handleMeteredRequest({ ...body, kind, authHeader });
 }
 
-async function apiSetMode(fiberRpcUrl) {
+async function apiSetMode(fiberRpcUrl, hostedLspUrl = null) {
   if (runtimeMode === 'server') {
     const res = await fetch('./api/mode', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fiberRpcUrl }),
+      body: JSON.stringify({ fiberRpcUrl, hostedLspUrl }),
     });
     return res.json();
   }
-  localEngine.setRemoteRpc(fiberRpcUrl);
-  return { ok: true, mode: localEngine.getMode(), fiberRpcUrl: localEngine.fiberRpcUrl };
+  localEngine.setRemoteRpc(fiberRpcUrl, hostedLspUrl);
+  return {
+    ok: true,
+    mode: localEngine.getMode(),
+    fiberRpcUrl: localEngine.fiberRpcUrl,
+    hostedLspUrl: localEngine.hostedLspUrl,
+  };
+}
+
+async function apiProbeEndpoint(url, method = 'node_info') {
+  if (runtimeMode === 'server') {
+    const res = await fetch('./api/probe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, method }),
+    });
+    return res.json();
+  }
+  return localEngine.probeJsonRpc(url, method);
 }
 
 async function apiReset() {
@@ -115,6 +176,7 @@ async function apiReset() {
 const ui = {
   asset: 'USDI',
   model: 'ckb-auditor',
+  showAllChannels: false,
   state: null,
   ckbTip: null,
   lastRouteChannelIds: [],
@@ -122,6 +184,7 @@ const ui = {
   streamTimer: null,
   streamSeconds: 0,
   streamPaidBase: 0n,
+  streamAsset: 'USDI',
   streamTicks: 0,
   busy: false,
 };
@@ -158,13 +221,54 @@ function setStepper(s1, d1, s2, d2, s3, d3) {
 }
 
 // --- Renderers ---
+function getAssetBalanceSummary(summary, asset) {
+  if (asset === 'SUSD') return { local: summary.userSusdLocal, cap: summary.userSusdCapacity };
+  if (asset === 'cWBTC') return { local: summary.userCwbtcLocal, cap: summary.userCwbtcCapacity };
+  if (asset === 'CKB') return { local: summary.userCkbLocal, cap: summary.userCkbCapacity };
+  return { local: summary.userUsdiLocal, cap: summary.userUsdiCapacity };
+}
+
+function renderAssetContext() {
+  const meta = ASSET_META[ui.asset] || ASSET_META.USDI;
+  const noteEl = $('assetRailNote');
+  if (noteEl) noteEl.innerHTML = meta.noteHtml;
+  const rateEl = $('streamRateLabel');
+  if (rateEl) {
+    const tickAmt = PRICING.stream_tick[ui.asset] ?? PRICING.stream_tick.USDI;
+    rateEl.textContent = `${formatAssetAmount(tickAmt, ui.asset)}/sec`;
+  }
+  const chHead = $('channelListHeading');
+  if (chHead) {
+    chHead.textContent = ui.showAllChannels
+      ? "Alice's Open Fiber Channels (All 4 Rails · Balance Conservation)"
+      : `Alice's Open Fiber Channels (${ui.asset} · Balance Conservation)`;
+  }
+  const toggleBtn = $('toggleAllChannelsBtn');
+  if (toggleBtn) {
+    toggleBtn.textContent = ui.showAllChannels ? `Filter: ${ui.asset} Only` : 'Show All 4 Rails';
+  }
+}
+
 function renderKpis(state) {
   const s = state.summary;
-  $('kpiUsdi').textContent = formatAssetAmount(s.userUsdiLocal, 'USDI');
-  $('kpiUsdiMeta').textContent = `${formatAssetAmount(s.userUsdiLocal, 'USDI')} / ${formatAssetAmount(s.userUsdiCapacity, 'USDI')} outbound`;
+  const meta = ASSET_META[ui.asset] || ASSET_META.USDI;
+  const activeBal = getAssetBalanceSummary(s, ui.asset);
 
-  $('kpiCkb').textContent = formatAssetAmount(s.userCkbLocal, 'CKB');
-  $('kpiCkbMeta').textContent = `${formatAssetAmount(s.userCkbLocal, 'CKB')} / ${formatAssetAmount(s.userCkbCapacity, 'CKB')} outbound`;
+  const labelEl = $('kpiActiveLabel');
+  const badgeEl = $('kpiActiveBadge');
+  if (labelEl) labelEl.textContent = `Active Rail Balance (${meta.label})`;
+  if (badgeEl) {
+    badgeEl.className = `badge ${meta.badgeClass}`;
+    badgeEl.textContent = ui.asset;
+  }
+
+  $('kpiUsdi').textContent = formatAssetAmount(activeBal.local, ui.asset);
+  $('kpiUsdiMeta').textContent = `${formatAssetAmount(activeBal.local, ui.asset)} / ${formatAssetAmount(activeBal.cap, ui.asset)} outbound`;
+
+  const susdShort = (Number(BigInt(s.userSusdLocal)) / Number(SUSD_UNIT)).toFixed(3);
+  const cwbtcShort = (Number(BigInt(s.userCwbtcLocal)) / Number(CWBTC_UNIT)).toFixed(4);
+  $('kpiCkb').textContent = `${susdShort} SUSD · ${cwbtcShort} cWBTC`;
+  $('kpiCkbMeta').textContent = `CKB Native: ${formatAssetAmount(s.userCkbLocal, 'CKB')} · USDI: ${(Number(BigInt(s.userUsdiLocal)) / Number(USDI_UNIT)).toFixed(2)}`;
 
   $('kpiPayments').textContent = `${s.paymentsCount} ${s.paymentsCount === 1 ? 'call' : 'calls'}`;
   $('kpiLatencyMeta').textContent = `Avg multi-hop finality: ${s.avgLatencyMs} ms · ${s.verificationsCount ?? s.paymentsCount} preimages verified`;
@@ -175,22 +279,24 @@ function renderKpis(state) {
   const modePill = $('fiberModePill');
   const modeDot = $('modeDot');
   const modeText = $('fiberModeText');
-  if (state.mode === 'live-fnn-rpc') {
+  if (state.mode === 'live-fnn-rpc' || state.mode === 'live-fnn-hosted-lsp') {
     modePill.className = 'pill pill-mode is-live-fnn';
     modeDot.className = 'dot';
-    modeText.textContent = `Live fnn RPC (${state.fiberRpcUrl})`;
+    const lspSuffix = state.hostedLspUrl ? ` + Hosted LSP` : '';
+    modeText.innerHTML = `<span class="pill-mode-live-tag">LIVE:</span> Pudge L1 + fnn v0.11.0-rc2${escapeHtml(lspSuffix)}`;
   } else {
     modePill.className = 'pill pill-mode';
     modeDot.className = 'dot warn';
-    const hostTag = runtimeMode === 'server' ? 'Local Gateway' : 'Static Pages';
-    modeText.textContent = `Fiber Simulator (${hostTag}) · Live CKB L1`;
+    const hostTag = runtimeMode === 'server' ? 'HTTP-402 Wire' : '402/SHA-256';
+    modeText.innerHTML = `<span class="pill-mode-live-tag">LIVE:</span> Pudge L1 + ${hostTag} · <span class="pill-mode-sim-tag">SIM:</span> Channel Graph`;
   }
 }
 
 function renderTopology(state, activeChannelIds = []) {
   const svg = $('topologySvg');
   const asset = ui.asset;
-  $('activeAssetTopoLabel').textContent = `Viewing: ${asset} (${asset === 'USDI' ? 'RGB++ xUDT' : 'Native Shannons'})`;
+  const meta = ASSET_META[asset] || ASSET_META.USDI;
+  $('activeAssetTopoLabel').textContent = `Viewing: ${asset} (${meta.topoDesc})`;
 
   const nodes = state.nodes || [];
   const nodeByPk = new Map(nodes.map((n) => [n.pubkey, n]));
@@ -258,17 +364,25 @@ function renderTopology(state, activeChannelIds = []) {
       // Bottom Frankfurt route edges: sit cleanly below line
       my += 20;
     }
-    const shortLocal = asset === 'USDI'
-      ? (Number(localBig) / Number(USDI_UNIT)).toFixed(2)
-      : (Number(localBig) / Number(SHANNONS_PER_CKB)).toFixed(1);
-    const shortCap = asset === 'USDI'
-      ? (Number(capBig) / Number(USDI_UNIT)).toFixed(0)
-      : (Number(capBig) / Number(SHANNONS_PER_CKB)).toFixed(0);
+    let shortLocal;
+    let shortCap;
+    if (asset === 'USDI' || asset === 'SUSD') {
+      shortLocal = (Number(localBig) / Number(USDI_UNIT)).toFixed(2);
+      shortCap = (Number(capBig) / Number(USDI_UNIT)).toFixed(0);
+    } else if (asset === 'cWBTC') {
+      shortLocal = (Number(localBig) / Number(CWBTC_UNIT)).toFixed(4);
+      shortCap = (Number(capBig) / Number(CWBTC_UNIT)).toFixed(2);
+    } else {
+      shortLocal = (Number(localBig) / Number(SHANNONS_PER_CKB)).toFixed(1);
+      shortCap = (Number(capBig) / Number(SHANNONS_PER_CKB)).toFixed(0);
+    }
     const label = `${shortLocal}/${shortCap} ${asset}`;
+    const boxW = Math.max(104, label.length * 6.4 + 14);
+    const halfW = boxW / 2;
 
     labelsMarkup += `
       <g transform="translate(${mx}, ${my})">
-        <rect x="-50" y="-10" width="100" height="19" rx="4" fill="#0B1118" stroke="${isActive ? '#00D395' : '#26384D'}" stroke-width="1" />
+        <rect x="${-halfW}" y="-10" width="${boxW}" height="19" rx="4" fill="#0B1118" stroke="${isActive ? '#00D395' : '#26384D'}" stroke-width="1" />
         <text x="0" y="3" text-anchor="middle" fill="${isActive ? '#14EBAA' : '#B5C5D8'}" font-family="Cascadia Code, Consolas, monospace" font-size="9.5">${escapeHtml(label)}</text>
       </g>
     `;
@@ -342,10 +456,13 @@ function animateHtlcPulse(state, channelIds) {
 function renderChannels(state) {
   const container = $('channelList');
   const nodeMap = new Map((state.nodes || []).map((n) => [n.pubkey, n.node_name]));
-  const userChannels = (state.channels || []).filter((c) => c.user_owned);
+  const allUserChannels = (state.channels || []).filter((c) => c.user_owned);
+  const userChannels = ui.showAllChannels
+    ? allUserChannels
+    : allUserChannels.filter((c) => c.asset === ui.asset);
 
   if (!userChannels.length) {
-    container.innerHTML = `<div class="channel-item">No user channels open. Use <strong>open_channel</strong> below to fund a Fiber channel.</div>`;
+    container.innerHTML = `<div class="channel-item">No user channels open for ${escapeHtml(ui.asset)}. Use <strong>open_channel</strong> below to fund a Fiber channel.</div>`;
     return;
   }
 
@@ -356,7 +473,7 @@ function renderChannels(state) {
     const capBig = BigInt(ch.funding_amount_decimal);
     const pct = capBig > 0n ? Number((localBig * 1000n) / capBig) / 10 : 0;
     const peerName = nodeMap.get(ch.node2) || ch.node2.slice(0, 12);
-    const assetBadge = ch.asset === 'USDI' ? 'badge-usdi' : 'badge-ckb';
+    const assetBadge = (ASSET_META[ch.asset] || ASSET_META.USDI).badgeClass;
     const conserved = localBig + remoteBig === capBig;
 
     return `
@@ -426,6 +543,7 @@ function renderRpcLog(state) {
 async function refreshState() {
   const state = await apiState();
   ui.state = state;
+  renderAssetContext();
   renderKpis(state);
   renderTopology(state, ui.lastRouteChannelIds);
   renderChannels(state);
@@ -562,6 +680,10 @@ async function runStreamTick() {
 
   ui.streamTicks += 1;
   ui.streamSeconds += 1;
+  if (ui.streamAsset !== ui.asset) {
+    ui.streamAsset = ui.asset;
+    ui.streamPaidBase = 0n;
+  }
   ui.streamPaidBase += BigInt(s3.body.settlement.amount_decimal);
 
   $('streamSeconds').textContent = `${ui.streamSeconds} s`;
@@ -630,8 +752,35 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       ui.asset = btn.dataset.asset;
       document.querySelectorAll('[data-asset]').forEach((b) => b.classList.toggle('active', b === btn));
-      if (ui.state) renderTopology(ui.state, []);
+      const newChAsset = $('newChAsset');
+      if (newChAsset) newChAsset.value = ui.asset;
+      const newChAmount = $('newChAmount');
+      if (newChAmount) {
+        newChAmount.value = ui.asset === 'cWBTC' ? '0.02' : ui.asset === 'SUSD' ? '500' : ui.asset === 'CKB' ? '250' : '50';
+        newChAmount.step = ui.asset === 'cWBTC' ? '0.01' : '1';
+        newChAmount.min = ui.asset === 'cWBTC' ? '0.001' : '1';
+      }
+      renderAssetContext();
+      if (ui.state) {
+        renderKpis(ui.state);
+        renderTopology(ui.state, []);
+        renderChannels(ui.state);
+      }
     });
+  });
+
+  // Toggle All Channels vs Active Rail filter
+  $('toggleAllChannelsBtn').addEventListener('click', () => {
+    ui.showAllChannels = !ui.showAllChannels;
+    renderAssetContext();
+    if (ui.state) renderChannels(ui.state);
+  });
+
+  // LIVE vs SIMULATED pill jumps to Honesty Matrix
+  $('fiberModePill').addEventListener('click', () => {
+    document.querySelectorAll('[data-bottom-tab]').forEach((b) => b.classList.toggle('active', b.dataset.bottomTab === 'gtm'));
+    ['invoice', 'rpc', 'gtm'].forEach((k) => $(`bottom-${k}`).classList.toggle('active', k === 'gtm'));
+    $('bottom-gtm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
 
   // Model chips
@@ -756,16 +905,16 @@ function bindEvents() {
     try {
       const asset = $('newChAsset').value;
       const peerKey = $('newChPeer').value;
-      const amountNum = Math.max(1, Number($('newChAmount').value || 50));
-      const baseUnits = asset === 'USDI'
-        ? BigInt(Math.round(amountNum * Number(USDI_UNIT)))
-        : BigInt(Math.round(amountNum * Number(SHANNONS_PER_CKB)));
+      const rawVal = Number($('newChAmount').value || (asset === 'cWBTC' ? 0.02 : 50));
+      const amountNum = asset === 'cWBTC' ? Math.max(0.0001, rawVal) : Math.max(1, rawVal);
+      const unit = (ASSET_META[asset] || ASSET_META.USDI).unit;
+      const baseUnits = BigInt(Math.round(amountNum * Number(unit)));
 
       await apiFiberRpc('open_channel', [{
         pubkey: PNODE_PUBKEYS[peerKey],
         funding_amount: '0x' + baseUnits.toString(16),
         public: true,
-        funding_udt_type_script: asset === 'USDI' ? USDI_UDT_TYPE_SCRIPT : null,
+        funding_udt_type_script: getUdtTypeScriptForAsset(asset),
       }]);
       ui.asset = asset;
       document.querySelectorAll('[data-asset]').forEach((b) => b.classList.toggle('active', b.dataset.asset === asset));
@@ -805,18 +954,18 @@ function bindEvents() {
 
   $('genSampleInvoiceBtn').addEventListener('click', async () => {
     try {
-      const amount = ui.asset === 'USDI' ? 2000n : 50_000_000n;
+      const amount = PRICING.prompt[ui.asset] ?? PRICING.prompt.USDI;
       const res = await apiFiberRpc('new_invoice', [{
         amount: '0x' + amount.toString(16),
         currency: 'Fibt',
         description: `FiberStream Pay Sample (${ui.asset})`,
-        udt_type_script: ui.asset === 'USDI' ? USDI_UDT_TYPE_SCRIPT : null,
+        udt_type_script: getUdtTypeScriptForAsset(ui.asset),
       }]);
       $('invoiceInput').value = res.invoice_address;
       const parsed = await apiFiberRpc('parse_invoice', [{ invoice: res.invoice_address }]);
       $('invoiceDecodedOut').textContent = JSON.stringify(parsed, null, 2);
       await refreshState();
-      showToast('Generated fresh Bech32m fibt1... invoice');
+      showToast(`Generated fresh Bech32m fibt1... invoice (${ui.asset})`);
     } catch (err) {
       showToast(err.message, true);
     }
@@ -839,7 +988,7 @@ function bindEvents() {
     showToast('Reset channels and payment counters');
   });
 
-  // Connect fnn RPC Modal
+  // Connect fnn v0.11.0-rc2 / Hosted LSP Modal
   $('openRpcModalBtn').addEventListener('click', () => {
     $('rpcModal').classList.add('open');
   });
@@ -849,29 +998,84 @@ function bindEvents() {
   $('rpcModal').addEventListener('click', (e) => {
     if (e.target === $('rpcModal')) $('rpcModal').classList.remove('open');
   });
+
+  $('presetLocalFnnBtn').addEventListener('click', () => {
+    $('fnnRpcInput').value = FIBER_V011_PRESETS.localFnn.fiberRpcUrl;
+    $('hostedLspInput').value = FIBER_V011_PRESETS.localFnn.hostedLspUrl;
+    $('rpcModalStatus').textContent = `Preset loaded: ${FIBER_V011_PRESETS.localFnn.label}\n${FIBER_V011_PRESETS.localFnn.description}`;
+  });
+  $('presetHostedLspBtn').addEventListener('click', () => {
+    $('fnnRpcInput').value = FIBER_V011_PRESETS.hostedLsp.fiberRpcUrl;
+    $('hostedLspInput').value = FIBER_V011_PRESETS.hostedLsp.hostedLspUrl;
+    $('rpcModalStatus').textContent = `Preset loaded: ${FIBER_V011_PRESETS.hostedLsp.label}\n${FIBER_V011_PRESETS.hostedLsp.description}`;
+  });
+  $('presetSimBtn').addEventListener('click', () => {
+    $('fnnRpcInput').value = '';
+    $('hostedLspInput').value = '';
+    $('rpcModalStatus').textContent = `Preset loaded: ${FIBER_V011_PRESETS.simulator.label}\n${FIBER_V011_PRESETS.simulator.description}`;
+  });
+
   $('useSimBtn').addEventListener('click', async () => {
     $('fnnRpcInput').value = '';
-    await apiSetMode(null);
+    $('hostedLspInput').value = '';
+    await apiSetMode(null, null);
     const info = await apiFiberRpc('node_info', []);
     $('rpcModalStatus').textContent = JSON.stringify({ mode: 'deterministic-simulator', node_info: info }, null, 2);
     await refreshState();
     showToast('Switched to Deterministic Fiber Simulator');
   });
+
+  $('probeRpcBtn').addEventListener('click', async () => {
+    const fnnUrl = $('fnnRpcInput').value.trim();
+    const lspUrl = $('hostedLspInput').value.trim();
+    const targetUrl = fnnUrl || lspUrl;
+    if (!targetUrl) {
+      const info = await apiFiberRpc('node_info', []);
+      $('rpcModalStatus').textContent = JSON.stringify({
+        probe: 'local-simulator-node_info',
+        fiberVersionTarget: 'v0.11.0-rc2',
+        node_info: info,
+      }, null, 2);
+      showToast('Simulator node_info verified (enter an fnn or LSP URL to probe live)');
+      return;
+    }
+    $('rpcModalStatus').textContent = `Probing JSON-RPC node_info -> ${targetUrl} ...`;
+    try {
+      const fnnProbe = await apiProbeEndpoint(targetUrl, 'node_info');
+      const lspProbe = lspUrl && lspUrl !== targetUrl ? await apiProbeEndpoint(lspUrl, 'node_info') : null;
+      $('rpcModalStatus').textContent = JSON.stringify(
+        lspProbe ? { fnnProbe, hostedLspProbe: lspProbe } : fnnProbe,
+        null,
+        2
+      );
+      if (fnnProbe.reachable) {
+        showToast(`JSON-RPC probe reached ${targetUrl} in ${fnnProbe.latencyMs}ms ✓`);
+      } else {
+        showToast(`Endpoint unreachable (${fnnProbe.error}) — simulator remains active`, true);
+      }
+    } catch (err) {
+      $('rpcModalStatus').textContent = `Probe failed: ${err.message}`;
+      showToast(err.message, true);
+    }
+  });
+
   $('saveRpcBtn').addEventListener('click', async () => {
     const url = $('fnnRpcInput').value.trim();
+    const lspUrl = $('hostedLspInput').value.trim() || null;
     if (!url) {
-      await apiSetMode(null);
+      await apiSetMode(null, lspUrl);
       await refreshState();
+      showToast(lspUrl ? 'Saved Hosted LSP reference URL (Simulator active)' : 'Deterministic Simulator active');
       return;
     }
     try {
-      await apiSetMode(url);
+      await apiSetMode(url, lspUrl);
       const info = await apiFiberRpc('node_info', []);
-      $('rpcModalStatus').textContent = JSON.stringify({ connected: true, node_info: info }, null, 2);
+      $('rpcModalStatus').textContent = JSON.stringify({ connected: true, fiberRpcUrl: url, hostedLspUrl: lspUrl, node_info: info }, null, 2);
       await refreshState();
-      showToast(`Connected live to Fiber Node at ${url}`);
+      showToast(`Connected live to Fiber v0.11.0-rc2 at ${url}`);
     } catch (err) {
-      await apiSetMode(null);
+      await apiSetMode(null, null);
       $('rpcModalStatus').textContent = `Connection failed (${err.message}). Reverted safely to Deterministic Simulator.`;
       await refreshState();
       showToast('Could not reach fnn RPC — reverted safely to Simulator', true);
